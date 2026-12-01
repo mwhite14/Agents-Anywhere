@@ -52,6 +52,7 @@ import type {
 import { useWorkspace } from "@/components/workspace-context"
 import { useAuth } from "@/components/auth/auth-context"
 import { dashboardApi } from "@/features/dashboard/api"
+import { DeviceSettingsSection } from "@/features/dashboard/device-settings"
 import { PairDeviceDialog } from "@/components/pair-device-dialog"
 import type { ConnectorRevokeResponse } from "@/features/dashboard/types"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -831,7 +832,7 @@ export function DevicePage() {
                               <Badge variant="outline" className="shrink-0 font-normal">
                                 {runtimeStatusLabel(runtime)}
                               </Badge>
-                              {runtime.status === "starting" && runtimePhaseMessage(runtime) ? (
+                              {(runtime.status === "starting" || runtime.status === "running") && runtimePhaseMessage(runtime) ? (
                                 <span className="truncate text-xs text-muted-foreground">
                                   {runtimePhaseMessage(runtime)}
                                 </span>
@@ -944,6 +945,10 @@ export function DevicePage() {
             </TooltipProvider>
           )}
         </section>
+
+        {connector.connectorKind === "desktop" && (
+          <DeviceSettingsSection connectorId={connector.id} token={authSession?.accessToken} />
+        )}
 
         {/* Projects */}
         <section className="mb-8">

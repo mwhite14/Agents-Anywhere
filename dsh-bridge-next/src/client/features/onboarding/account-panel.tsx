@@ -1,6 +1,6 @@
 import { translateMessage, type Translate } from '../../locales.js'
 import { useState } from 'react'
-import { Button, StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Globe, User } from 'lucide-react'
 import type { AccountProfile, OnboardingHostApi, OnboardingSnapshot } from '../../../contracts/index.js'
 import { resolveWebAppUrl } from '../../../contracts/web-address.js'
@@ -20,7 +20,9 @@ export function connectorStatus(snapshot: OnboardingSnapshot, readError: string 
   }
   if (snapshot.stage === 'error') return { label: t('运行异常'), state: 'error', detail: snapshot.message }
   if (snapshot.connector?.lastError) return { label: t('运行异常'), state: 'error', detail: snapshot.connector.lastError }
-  return snapshot.connectorRunning ? { label: t('运行中'), state: 'done' } : { label: t('未运行'), state: 'warning' }
+  const expired = snapshot.accountExpired ? { detail: snapshot.connectorRunning
+    ? '账号登录已过期，同步不受影响；手机连接等账号功能需要重新登录。' : '账号登录已过期，请重新登录。' } : {}
+  return snapshot.connectorRunning ? { label: t('运行中'), state: 'done', ...expired } : { label: t('未运行'), state: 'warning', ...expired }
 }
 
 export function AccountPanel({ t, host, state, snapshot, account }: {
@@ -32,12 +34,15 @@ export function AccountPanel({ t, host, state, snapshot, account }: {
 }) {
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const [loginUrl, setLoginUrl] = useState<string | null>(null)
   const [onboardingUrl, setOnboardingUrl] = useState<string | null>(null)
   const status = connectorStatus(snapshot, state.readError, t)
   const recovery = snapshot.deviceRecovery
-  const recoveryLabel = recovery?.status === 'deleted' ? t('重新配置') : recovery?.status === 'disconnected' ? t('重新连接')
-    : recovery?.status === 'login_required' ? t('重新登录') : t('重新检查')
+  // An expired account with a healthy device still offers sign-in, without blocking the running Connector.
+  const relogin = recovery?.status === 'login_required' || (!recovery && Boolean(snapshot.accountExpired))
+  const recoveryLabel = relogin ? t('重新登录') : recovery?.status === 'deleted' ? t('重新配置')
+    : recovery?.status === 'disconnected' ? t('重新连接') : t('重新检查')
   const avatar = account.avatar && account.avatar !== failedAvatar ? account.avatar : null
   // Client HMR can arrive before the Host reloads. The backend address exists
   // in older snapshots, so this action remains usable throughout development.
@@ -59,17 +64,17 @@ export function AccountPanel({ t, host, state, snapshot, account }: {
       <span>Connector</span>
       <span className={css.indicator}><StateDot state={status.state} /><span>{status.label}</span></span>
       {status.detail ? <p className={css.detail}>{translateMessage(t, status.detail)}</p> : null}
-      {recovery && recovery.status !== 'checking' ? <Button
+      {relogin || (recovery && recovery.status !== 'checking') ? <Button
         variant="outline"
         className={css.recover}
         disabled={state.busy || Boolean(state.readError)}
         onClick={() => void state.run(async () => {
           setOnboardingUrl(null)
-          if (recovery.status === 'login_required') {
+          if (relogin) {
             const result = await host.begin()
             setLoginUrl(result.url)
             window.open(result.url, '_blank', 'noopener,noreferrer')
-          } else {
+          } else if (recovery) {
             const result = await host.recoverDevice(recovery.status === 'deleted' ? 'recreate' : recovery.status === 'disconnected' ? 'reconnect' : 'check')
             if (result?.url) {
               setOnboardingUrl(result.url)
@@ -89,14 +94,25 @@ export function AccountPanel({ t, host, state, snapshot, account }: {
         disabled={state.busy}
         onClick={() => window.open(webAppUrl, '_blank', 'noopener,noreferrer')}
       >{t('打开 Web')}</Button>
-      <MobileConnection t={t} host={host} disabled={state.busy || Boolean(state.readError)} />
-      <Button variant="ghost" className={css.button} disabled={state.busy} onClick={() => void state.run(async () => {
-        setLoggingOut(true)
-        try { await host.logout() } finally { setLoggingOut(false) }
-      })}>
+      <MobileConnection t={t} host={host} disabled={state.busy || Boolean(state.readError) || Boolean(snapshot.accountExpired)} />
+      <Button variant="ghost" className={css.button} disabled={state.busy} aria-haspopup="dialog"
+        onClick={() => { state.clearError(); setConfirmLogout(true) }}>
         {loggingOut ? t('正在退出…') : t('退出登录')}
       </Button>
     </div>
+    <Modal open={confirmLogout} title={t('退出登录')} closeLabel={t('关闭退出登录确认')}
+      description={t('退出登录后，本机连接将停止。确定要退出登录吗？')}
+      onClose={() => { if (!state.busy) setConfirmLogout(false) }}
+      footer={<>
+        <Button variant="outline" data-modal-autofocus disabled={state.busy}
+          onClick={() => setConfirmLogout(false)}>{t('取消')}</Button>
+        <Button variant="primary" disabled={state.busy} onClick={() => void state.run(async () => {
+          setLoggingOut(true)
+          try { await host.logout(); setConfirmLogout(false) } finally { setLoggingOut(false) }
+        })}>{loggingOut ? t('正在退出…') : t('确认退出')}</Button>
+      </>}>
+      {state.error ? <p className={css.error} role="alert">{translateMessage(t, state.error)}</p> : null}
+    </Modal>
     {state.error ? <p className={css.error} role="alert">{translateMessage(t, state.error)}</p> : null}
   </section>
 }

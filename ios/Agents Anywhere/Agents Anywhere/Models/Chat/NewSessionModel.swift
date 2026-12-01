@@ -64,6 +64,9 @@ final class NewSessionModel {
     @ObservationIgnored private var inventoryTasks: [String: Task<[V2DeviceRuntime], Error>] = [:]
     @ObservationIgnored private var homeTasks: [String: Task<String, Error>] = [:]
     @ObservationIgnored private var resolvedHomes: Set<String> = []
+    private(set) var modelChannel: NewSessionModelChannel?
+    /// The target and channel the last preparation was made for.
+    @ObservationIgnored private var preparedChannel: (target: V2ModelTarget, key: String?)?
 
     init(scope: V2ClientScope, devices: V2DeviceManagementService,
          preparation: V2SessionPreparationService, creation: V2SessionCreationService, projectAPI: V2ProjectAPI,
@@ -107,6 +110,31 @@ final class NewSessionModel {
         }
     }
 
+    /// The dashboard's channel state, and the runtimes that resolve managed instances to their row.
+    func updateModelChannel(_ overview: V2ModelConfigOverview?, runtimes: [V2DeviceRuntime]) {
+        guard isValid else { return }
+        let value = overview?.channel.map { NewSessionModelChannel(state: $0, runtimes: runtimes, assignments: overview?.assignments ?? []) }
+        if modelChannel != value { modelChannel = value }
+    }
+
+    /// The channel the selected runtime actually uses; nil until the dashboard reports channels.
+    var runtimeChannel: String? {
+        guard let modelChannel else { return nil }
+        return ChannelPresentation.runtimeKey(ChannelPresentation.row(for: .init(connectorId: connectorID, runtimeId: runtimeID),
+            in: modelChannel.state, runtimes: modelChannel.runtimes, assignments: modelChannel.assignments))
+    }
+
+    /// A runtime that switched channels offers other models: prepare it again and
+    /// read its catalog, also when its workspace preparation would otherwise be kept.
+    func prepareAfterChannelChange() async {
+        guard isValid, !isCreating, let current = runtimeChannel, let mark = preparedChannel,
+              mark.target == .init(connectorId: connectorID, runtimeId: runtimeID) else { return }
+        // A preparation made before channels were known is taken as made on the current one.
+        guard let previous = mark.key else { preparedChannel = (mark.target, current); return }
+        guard previous != current else { return }
+        await prepareTarget()
+    }
+
     func updateProjects(_ values: [V2Project]) {
         guard isValid else { return }
         if projects != values { projects = values }
@@ -120,8 +148,10 @@ final class NewSessionModel {
     @discardableResult func selectProject(_ id: String) -> Bool {
         guard !isCreating, isValid, let value = projects.first(where: { $0.id == id }) else { return false }
         if connectorID != value.connectorId { focusDevice(value.connectorId, workspace: nil) }
-        workspace = value.workspacePath
-        preparedWorkflow = nil; runtimeWorkflow = nil; prepared = nil; preparationVersion += 1
+        if workspace != value.workspacePath {
+            workspace = value.workspacePath
+            preparedWorkflow = nil; runtimeWorkflow = nil; prepared = nil; preparationVersion += 1
+        }
         identifyProject()
         return true
     }
@@ -136,8 +166,11 @@ final class NewSessionModel {
     @discardableResult func selectWorkspace(_ path: String) -> Bool {
         guard isValid, !isCreating, !connectorID.isEmpty,
               ProjectWorkspacePath.key(path, deviceOS: connector?.deviceOs) != nil else { return false }
-        workspace = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        preparedWorkflow = nil; runtimeWorkflow = nil; prepared = nil; preparationVersion += 1
+        let path = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        if workspace != path {
+            workspace = path
+            preparedWorkflow = nil; runtimeWorkflow = nil; prepared = nil; preparationVersion += 1
+        }
         identifyProject()
         return true
     }
@@ -206,7 +239,8 @@ final class NewSessionModel {
         saveSelections()
         connectorID = id
         runtimeID = preference.connectorID == id ? preference.runtimeID : ""
-        prepared = nil; preparationVersion += 1
+        // Another device's workspace preparation never carries over, even when the path is the same.
+        preparedWorkflow = nil; runtimeWorkflow = nil; prepared = nil; preparationVersion += 1
         restoreProjectForDevice()
         if let workspace { _ = selectWorkspace(workspace) }
     }
@@ -267,6 +301,7 @@ final class NewSessionModel {
 
     func prepareTarget() async {
         if hasPendingWorkflow && !isCreating { return }
+        preparedChannel = (.init(connectorId: connectorID, runtimeId: runtimeID), runtimeChannel)
         preparationVersion += 1
         let version = preparationVersion
         prepared = nil
@@ -375,8 +410,6 @@ final class NewSessionModel {
         guard canCreate, let runtime else { return nil }
         draft.text = text
         guard draft.canAttemptSend else { return nil }
-        // Prepared-workspace creation does not carry a planning intent yet; refuse instead of silently dropping it.
-        if usePlanning, preparedWorkflow != nil { error = String(localized: "该运行时需要先准备工作区，新会话暂不支持计划模式；请创建后再输入 /plan。"); return nil }
         let files = draft.attachments
         if let inputs = AgentForm.inputModalities(preparedWorkflow?.state.configuration, modelID: settings.modelID),
            !inputs.contains("image"), files.contains(where: { AgentForm.isModelImage($0.local.mediaType) }) {
@@ -436,7 +469,6 @@ final class NewSessionModel {
             error = String(localized: "Agent 配置已变化，请重新确认后发送。")
             return nil
         }
-        if usePlanning, preparedWorkflow != nil { error = String(localized: "该运行时需要先准备工作区，新会话暂不支持计划模式；请创建后再输入 /plan。"); return nil }
         var didSubmit = false
         do {
             guard isValid, !Task.isCancelled, projectID == target.2,
@@ -452,8 +484,11 @@ final class NewSessionModel {
                 guard let catalogRevision = preparedWorkflow.state.catalogRevision else { throw HTTPError.invalidResponse }
                 var body: [String: JSONValue] = ["preparationId": .string(preparedWorkflow.id), "createOperationId": .string(submission.pending.id),
                     "expectedRevision": .number(Double(preparedWorkflow.state.revision)), "catalogRevision": .number(Double(catalogRevision)),
-                    "clientMessageId": .string(submission.pending.id), "content": .string(text),
+                    "clientMessageId": .string(submission.pending.id), "content": .string(intent?.content ?? text),
                     "selections": .object(Dictionary(uniqueKeysWithValues: settings.selections.map { ($0.key.rawValue, .string($0.value)) }))]
+                if usePlanning {
+                    body["planningIntent"] = .object(["mode": .string("plan"), "operationId": .string(submission.pending.id)])
+                }
                 if !files.isEmpty {
                     body["attachments"] = .array(files.map { file in
                         let item = file.local
@@ -554,6 +589,12 @@ final class NewSessionModel {
 
 /// Session activity, device names and last-seen timestamps do not invalidate
 /// the target catalogs on every dashboard update.
+struct NewSessionModelChannel: Equatable {
+    let state: V2ModelChannelState
+    let runtimes: [V2DeviceRuntime]
+    let assignments: [V2ModelAssignment]
+}
+
 struct NewSessionRefreshKey: Equatable {
     let connectorID: String
     let isOnline: Bool

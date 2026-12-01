@@ -32,7 +32,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -84,9 +84,14 @@ import com.agentsanywhere.app.R
 import com.agentsanywhere.app.api.AttachmentTransferException
 import com.agentsanywhere.app.api.AttachmentTransferFailure
 import com.agentsanywhere.app.api.UploadFilePart
+import com.agentsanywhere.app.feature.files.FilePreviewTarget
 import com.agentsanywhere.app.feature.files.FilesController
 import com.agentsanywhere.app.feature.files.MAX_INLINE_WORKSPACE_IMAGE_BYTES
+import com.agentsanywhere.app.feature.files.opensInFilePreview
+import com.agentsanywhere.app.feature.files.remoteFileRequest
 import com.agentsanywhere.app.feature.files.resolvePathInWorkspace
+import com.agentsanywhere.app.feature.files.sessionFileLinkPath
+import com.agentsanywhere.app.feature.files.windowsDriveRoot
 import com.agentsanywhere.app.feature.realtime.SessionRealtimeController
 import com.agentsanywhere.app.feature.sessiondetail.DownloadedAttachment
 import com.agentsanywhere.app.feature.sessiondetail.SessionDetailController
@@ -103,6 +108,7 @@ import com.agentsanywhere.app.feature.sessiondetail.failSnapshotLoad
 import com.agentsanywhere.app.feature.sessiondetail.isValidAttachmentMediaType
 import com.agentsanywhere.app.feature.sessiondetail.isInternalRuntimeError
 import com.agentsanywhere.app.feature.sessiondetail.hasPendingOptimisticSend
+import com.agentsanywhere.app.feature.sessiondetail.isFailedLocalSend
 import com.agentsanywhere.app.feature.sessiondetail.RuntimeCommand
 import com.agentsanywhere.app.feature.sessiondetail.RuntimeCommandBlock
 import com.agentsanywhere.app.feature.sessiondetail.RuntimeCommandExecutionState
@@ -125,6 +131,13 @@ import com.agentsanywhere.app.feature.sessiondetail.SESSION_MODEL_CATALOG_CAPABI
 import com.agentsanywhere.app.feature.sessiondetail.SESSION_NOTICE_RESPONSE_CAPABILITY
 import com.agentsanywhere.app.feature.sessiondetail.SESSION_PERMISSION_CATALOG_CAPABILITY
 import com.agentsanywhere.app.feature.sessiondetail.SESSION_SEND_MESSAGE_CAPABILITY
+import com.agentsanywhere.app.feature.sessiondetail.SESSION_QUEUE_CAPABILITY
+import com.agentsanywhere.app.feature.sessiondetail.SESSION_STEER_CAPABILITY
+import com.agentsanywhere.app.feature.sessiondetail.MessageDelivery
+import com.agentsanywhere.app.feature.sessiondetail.QUEUEABLE_RUNTIME_STATUSES
+import com.agentsanywhere.app.feature.sessiondetail.SteerRejected
+import com.agentsanywhere.app.feature.sessiondetail.mergeQueueState
+import com.agentsanywhere.app.feature.sessiondetail.messageMustWait
 import com.agentsanywhere.app.feature.sessiondetail.selectionOptions
 import com.agentsanywhere.app.feature.sessiondetail.modelSelectionOptions
 import com.agentsanywhere.app.feature.sessiondetail.sessionComposerEnabled
@@ -152,6 +165,8 @@ import com.agentsanywhere.app.ui.designsystem.LocalAAColors
 import com.agentsanywhere.app.ui.designsystem.runtimePermissionLocalizer
 import com.agentsanywhere.app.ui.designsystem.ScreenScaffold
 import com.agentsanywhere.app.ui.designsystem.noRippleClickable
+import com.agentsanywhere.app.ui.screens.devices.DeviceConfirmDialog
+import com.agentsanywhere.app.ui.screens.files.RemoteFilePreviewDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -186,7 +201,63 @@ fun SessionDetailScreen(
     filesController: FilesController,
     terminalPool: RemoteTerminalPool,
     composerDraftStore: SessionComposerDraftStore,
+    backHandlingEnabled: Boolean = true,
     onSessionChanged: (AgentSession) -> Unit = {},
+) {
+    androidx.compose.runtime.key(controller.visitKey(), sessionId, preparedSession?.localSessionId) {
+        val visit = remember { sessionId?.let(controller::openVisit) }
+        val active = remember { AtomicBoolean(true) }
+        DisposableEffect(Unit) { onDispose { active.set(false) } }
+        SessionDetailVisit(
+            navigate = navigate,
+            sessionId = sessionId,
+            initialSession = initialSession,
+            preparedSession = preparedSession,
+            onCreatePreparedSession = onCreatePreparedSession,
+            onPreparedSessionCreated = { if (active.get()) onPreparedSessionCreated(it) },
+            onLoadPreparedModelCatalog = onLoadPreparedModelCatalog,
+            onLoadPreparedPermissionCatalog = onLoadPreparedPermissionCatalog,
+            devices = devices,
+            controller = controller,
+            realtimeController = realtimeController,
+            filesController = filesController,
+            terminalPool = terminalPool,
+            composerDraftStore = composerDraftStore,
+            backHandlingEnabled = backHandlingEnabled,
+            onSessionChanged = { if (active.get() && (visit == null || controller.isCurrentVisit(visit))) onSessionChanged(it) },
+            visit = visit,
+            isVisitActive = { active.get() && (visit == null || controller.isCurrentVisit(visit)) },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SessionDetailVisit(
+    navigate: (AppDestination) -> Unit,
+    sessionId: String?,
+    initialSession: AgentSession?,
+    preparedSession: NewSessionDraft? = null,
+    onCreatePreparedSession: suspend (NewSessionCreateDraft) -> NewSessionCreateOutcome = {
+        NewSessionCreateOutcome.Failed(IllegalStateException("Prepared session creation is unavailable."))
+    },
+    onPreparedSessionCreated: (AgentSession) -> Unit = {},
+    onLoadPreparedModelCatalog: suspend (String, String) -> Result<NewSessionModelCatalog> = { _, _ ->
+        Result.failure(IllegalStateException("Model catalog is unavailable."))
+    },
+    onLoadPreparedPermissionCatalog: suspend (String, String) -> Result<NewSessionPermissionCatalog> = { _, _ ->
+        Result.failure(IllegalStateException("Permission catalog is unavailable."))
+    },
+    devices: List<AgentDevice>,
+    controller: SessionDetailController,
+    realtimeController: SessionRealtimeController,
+    filesController: FilesController,
+    terminalPool: RemoteTerminalPool,
+    composerDraftStore: SessionComposerDraftStore,
+    backHandlingEnabled: Boolean,
+    onSessionChanged: (AgentSession) -> Unit = {},
+    visit: com.agentsanywhere.app.feature.sessiondetail.SessionVisit?,
+    isVisitActive: () -> Boolean,
 ) {
     var planningCreation by remember(sessionId, preparedSession?.localSessionId) { mutableStateOf(false) }
     var goalState by remember(sessionId){mutableStateOf<com.agentsanywhere.app.api.RemoteGoalState?>(null)}
@@ -195,10 +266,13 @@ fun SessionDetailScreen(
     var goalReplacement by remember(sessionId){mutableStateOf<Pair<String,List<com.agentsanywhere.app.feature.sessiondetail.TimelineAttachment>>?>(null)}
     LaunchedEffect(sessionId) {
         val id=sessionId
-        if(id!=null)while(true){controller.loadGoal(id).onSuccess{goalState=it};delay(3000)}
+        if(id!=null)while(isVisitActive()){controller.loadGoal(id).onSuccess{if(isVisitActive())goalState=it};delay(3000)}
     }
 
     var planningBusy by remember(sessionId) { mutableStateOf(false) }
+    // Queue actions and queued sends in flight; "*" marks a whole-queue action.
+    var queueBusyId by remember(sessionId) { mutableStateOf<String?>(null) }
+    var queueSubmitting by remember(sessionId) { mutableStateOf(false) }
     val planReader = remember(sessionId) { mutableStateOf<com.agentsanywhere.app.api.PlanDocument?>(null) }
     val planningSession by rememberUpdatedState(sessionId)
     val colors = LocalAAColors.current
@@ -214,7 +288,9 @@ fun SessionDetailScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    // Opening a session always shows the conversation. Not saveable: the workspace keeps
+    // saveable state per session, which would reopen the Files page left on an earlier visit.
+    val pagerState = remember { PagerState(currentPage = 0) { 2 } }
     val composerDraftSessionId = sessionId ?: preparedSession?.localSessionId
     val restoredComposerDraft = remember(composerDraftSessionId) {
         composerDraftStore.restore(
@@ -251,6 +327,8 @@ fun SessionDetailScreen(
     var shareScope by remember(sessionId) { mutableStateOf(SessionShareScope.Reply) }
     var shareBusy by remember(sessionId) { mutableStateOf(false) }
     var pendingOpenFilePath by remember(sessionId) { mutableStateOf<String?>(null) }
+    var filePreviewTarget by remember(sessionId) { mutableStateOf<FilePreviewTarget?>(null) }
+    var failedMessageId by remember(sessionId, preparedSession?.localSessionId) { mutableStateOf<String?>(null) }
     var terminalVerticalDragActive by remember(sessionId) { mutableStateOf(false) }
     var composerHeightPx by remember { mutableStateOf(0) }
     var readOnlyComposerTapCount by remember(sessionId) { mutableStateOf(0) }
@@ -269,7 +347,7 @@ fun SessionDetailScreen(
             ?.let(controller::optimisticMessages)
             .orEmpty()
         mutableStateOf(
-            SessionDetailState(
+            visit?.cached ?: SessionDetailState(
                 meta = SessionMeta(
                     session = initialSession?.takeIf { preparedSession != null || it.id == sessionId },
                     isLoading = sessionId != null,
@@ -281,6 +359,23 @@ fun SessionDetailScreen(
                 sending = optimisticMessages.hasPendingOptimisticSend(),
             ),
         )
+    }
+
+    androidx.compose.runtime.SideEffect { visit?.latestState = state }
+    DisposableEffect(visit) {
+        onDispose { if (visit != null) controller.sessionCache.close(visit, state) }
+    }
+
+    fun invalidateAccess(error: Throwable): Boolean {
+        if (error !is com.agentsanywhere.app.api.ApiException || error.statusCode !in listOf(403, 404)) return false
+        if (!isVisitActive()) return true
+        if (visit != null) controller.sessionCache.invalidate(visit)
+        goalState = null
+        planReader.value = null
+        showRuntimeSettings = false
+        state = SessionDetailState(meta = SessionMeta(errorMessage = error.message),
+            timeline = SessionTimelineState(errorMessage = error.message))
+        return true
     }
 
     fun showError(message: String) {
@@ -417,8 +512,23 @@ fun SessionDetailScreen(
     }
 
     fun openReferencedFile(path: String) {
-        val trimmed = path.trim()
+        val raw = path.trim()
+        // Artifacts may report a file:// URI; Markdown links arrive already decoded.
+        val trimmed = if (raw.startsWith("file:", ignoreCase = true)) sessionFileLinkPath(raw) ?: raw else raw
         if (trimmed.isBlank()) return
+        val session = state.session
+        if (session != null && opensInFilePreview(trimmed)) {
+            val workspace = session.cwd?.takeIf { it.isNotBlank() }
+            val deviceOs = currentDevices.firstOrNull { it.id == session.connectorId }?.deviceOs
+                ?: workspace?.takeIf { windowsDriveRoot(it) != null }?.let { "windows" }
+            val request = remoteFileRequest(targetPath = trimmed, deviceOs = deviceOs, fallbackRoot = workspace)
+            filePreviewTarget = FilePreviewTarget(
+                connectorId = session.connectorId,
+                root = request.root,
+                path = request.path,
+            )
+            return
+        }
         pendingOpenFilePath = trimmed
         scope.launch { pagerState.animateScrollToPage(1) }
     }
@@ -454,6 +564,7 @@ fun SessionDetailScreen(
         nextAttachments: List<PendingAttachment>,
         clientMessageId: String? = retryClientMessageId,
     ) {
+        if (!isVisitActive()) return
         composerDraftStore.save(composerDraftSessionId, nextDraft, nextAttachments, clientMessageId)
     }
 
@@ -470,6 +581,7 @@ fun SessionDetailScreen(
     }
 
     fun clearComposerDraft() {
+        if (!isVisitActive()) return
         draft = ""
         attachments = emptyList()
         composerDraftStore.clear(composerDraftSessionId)
@@ -663,31 +775,41 @@ fun SessionDetailScreen(
         }
     }
 
-    suspend fun loadInitialSnapshot() {
-        val id = sessionId ?: return
-        if (!appVisible) return
-        if (!refetchInFlight.compareAndSet(false, true)) return
+    suspend fun loadInitialSnapshot(replaceHistory: Boolean = false): Boolean {
+        val id = sessionId ?: return false
+        if (!appVisible || !isVisitActive()) return false
+        if (!refetchInFlight.compareAndSet(false, true)) return false
         val hadInitializedState = state.initialized
         try {
             state = state.beginSnapshotLoad(clearErrors = !hadInitializedState)
             val requestState = state
-            controller.loadInitialSnapshot(id, devices, requestState).fold(
+            return controller.loadInitialSnapshot(id, devices, requestState).fold(
                 onSuccess = { loaded ->
+                    if (!isVisitActive()) return@fold false
                     if (!appVisible) {
                         state = state.failSnapshotLoad(null)
+                        false
                     } else {
-                        state = controller.mergeSnapshotWithLiveState(id, loaded, state, requestState)
+                        state = controller.mergeSnapshotWithLiveState(id, loaded, state, requestState, replaceHistory)
                             .completeSnapshotLoad()
                         state.session?.let(onSessionChanged)
+                        true
                     }
                 },
                 onFailure = {
+                    if (!isVisitActive()) return@fold false
+                    if (replaceHistory) {
+                        state = state.failSnapshotLoad(null)
+                        throw it
+                    }
+                    if (invalidateAccess(it)) return@fold false
                     if (!appVisible) {
                         state = state.failSnapshotLoad(null)
                     } else {
                         val initialLoadError = context.getString(R.string.session_load_messages_failed)
                         state = state.failSnapshotLoad(initialLoadError.takeUnless { hadInitializedState })
                     }
+                    false
                 },
             )
         } finally {
@@ -697,18 +819,19 @@ fun SessionDetailScreen(
 
     fun loadOlderMessages() {
         val id = sessionId ?: return
-        if (!appVisible || !state.hasMore || state.timeline.loadingOlder) return
+        if (!appVisible || !state.hasMore || state.timeline.loadingOlder || refetchInFlight.get()) return
         if (!olderInFlight.compareAndSet(false, true)) return
         val beforeOrderSeq = state.timeline.orderingItems
             .minOfOrNull { it.orderSeq }
             ?: state.messages.filterNot { it.optimistic }.minOfOrNull { it.orderSeq }
-        if (beforeOrderSeq == null || beforeOrderSeq <= 1) {
+        if (beforeOrderSeq == null || beforeOrderSeq <= 0) {
             olderInFlight.set(false)
             state = state.copy(
                 timeline = state.timeline.copy(hasMore = false, loadingOlder = false),
             )
             return
         }
+        val historyGeneration = state.timeline.historyGeneration
         state = state.copy(
             timeline = state.timeline.copy(loadingOlder = true, historyErrorMessage = null),
             actionError = null,
@@ -717,10 +840,12 @@ fun SessionDetailScreen(
             try {
                 controller.loadOlder(id, beforeOrderSeq)
                     .onSuccess { older ->
-                        if (!appVisible) return@onSuccess
-                        state = controller.applyOlder(id, state, older)
+                        if (!isVisitActive() || !appVisible) return@onSuccess
+                        state = controller.applyOlder(id, state, older, historyGeneration)
                     }
                     .onFailure { error ->
+                        if (!isVisitActive() || invalidateAccess(error)) return@onFailure
+                        if (state.timeline.historyGeneration != historyGeneration) return@onFailure
                         val message = error.message ?: context.getString(R.string.session_load_messages_failed)
                         state = state.copy(
                             timeline = state.timeline.copy(
@@ -737,7 +862,7 @@ fun SessionDetailScreen(
         }
     }
 
-    fun sendText(text: String) {
+    fun sendText(text: String, delivery: MessageDelivery = MessageDelivery.Send) {
         val pending = preparedSession
         if (pending != null) {
             if (preparedSessionCreating) return
@@ -824,13 +949,56 @@ fun SessionDetailScreen(
         val id = sessionId ?: return
         val runtimeId = state.session?.runtimeId ?: state.runtime.runtimeId
         val runtimeType = state.session?.runtimeType ?: state.runtime.runtimeType
-        if (!state.capabilities.isUsable(SESSION_SEND_MESSAGE_CAPABILITY, runtimeId, runtimeType)) {
+        val requiredCapability = when (delivery) {
+            MessageDelivery.Send -> SESSION_SEND_MESSAGE_CAPABILITY
+            MessageDelivery.Queue, MessageDelivery.Interrupt -> SESSION_QUEUE_CAPABILITY
+            MessageDelivery.Steer -> SESSION_STEER_CAPABILITY
+        }
+        if (!state.capabilities.isUsable(requiredCapability, runtimeId, runtimeType)) {
             showError(context.getString(R.string.session_send_unavailable))
             return
         }
         val clientMessageId = retryClientMessageId ?: "opt_${UUID.randomUUID()}"
         val pendingAttachments = attachments
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (delivery == MessageDelivery.Queue || delivery == MessageDelivery.Interrupt) {
+            // The Server keeps the message until the session can take it: the
+            // queue panel shows it, and the timeline gets it once it is sent.
+            if (queueSubmitting) return
+            scope.launch {
+                if (pendingAttachments.any { it.uploadState != AttachmentUploadState.Uploaded || it.remote == null }) {
+                    showError(context.getString(R.string.session_wait_uploads))
+                    return@launch
+                }
+                queueSubmitting = true
+                controller.sendMessage(
+                    id,
+                    text,
+                    clientMessageId,
+                    uploadedAttachments = pendingAttachments.mapNotNull { it.remote },
+                    delivery = delivery,
+                ).onSuccess { result ->
+                    if (!isVisitActive()) return@onSuccess
+                    clearComposerDraft()
+                    if (result.queued) {
+                        state = state.copy(queue = mergeQueueState(state.queue, result.queue))
+                    } else {
+                        // The session was idle after all; the message started a turn.
+                        forceLatestRequest += 1
+                    }
+                }.onFailure { error ->
+                    if (!isVisitActive()) return@onFailure
+                    retryClientMessageId = clientMessageId
+                    saveComposerDraft(text, pendingAttachments, clientMessageId)
+                    showError(
+                        error.message?.takeUnless(::isInternalRuntimeError)
+                            ?: context.getString(R.string.session_send_failed),
+                    )
+                }
+                queueSubmitting = false
+            }
+            return
+        }
         scope.launch {
             if (pendingAttachments.any { it.uploadState != AttachmentUploadState.Uploaded || it.remote == null }) {
                 showError(context.getString(R.string.session_wait_uploads))
@@ -852,7 +1020,7 @@ fun SessionDetailScreen(
             unfocusComposer()
             forceLatestRequest += 1
             state.session?.let { onSessionChanged(it.copy(optimisticTopUntil = System.currentTimeMillis() + 1_000)) }
-            controller.sendMessage(id, text, clientMessageId, uploadedAttachments = uploadedAttachments)
+            controller.sendMessage(id, text, clientMessageId, uploadedAttachments = uploadedAttachments, delivery = delivery)
                 .onSuccess { result ->
                     clearComposerDraft()
                     state = controller.markOptimisticMessage(
@@ -867,7 +1035,9 @@ fun SessionDetailScreen(
                     val rawMessage = error.message
                     val message = rawMessage
                         ?.takeUnless(::isInternalRuntimeError)
-                        ?: context.getString(R.string.session_send_failed)
+                        ?: context.getString(
+                            if (error is SteerRejected) R.string.session_steer_failed else R.string.session_send_failed,
+                        )
                     if (controller.hasServerEcho(state, clientMessageId)) {
                         clearComposerDraft()
                         return@onFailure
@@ -1154,11 +1324,22 @@ fun SessionDetailScreen(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = backHandlingEnabled) {
         if (pagerState.currentPage == 1) {
             scope.launch { pagerState.animateScrollToPage(0) }
         } else {
             navigate(AppDestination.Sessions)
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(sessionId) {
+        // Android 13+ only shows notifications (including the terminal service's) after a runtime grant.
+        if (sessionId != null && shouldRequestNotificationPermission(context)) {
+            notificationPermissionRequested = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -1221,7 +1402,7 @@ fun SessionDetailScreen(
             sessionId = id,
             cursor = { withContext(Dispatchers.Main.immediate) { state.realtime.cursor } },
             onEvents = { events ->
-                if (sessionId != id || !appVisible) return@start
+                if (!isVisitActive() || sessionId != id || !appVisible) return@start
                 withContext(Dispatchers.Main.immediate) {
                     for(event in events) {
                         val observed=event.payload.goal
@@ -1237,7 +1418,7 @@ fun SessionDetailScreen(
             },
             onCursorAdvanced = { cursor ->
                 withContext(Dispatchers.Main.immediate) {
-                    if (sessionId == id) {
+                    if (isVisitActive() && sessionId == id) {
                         state = state.copy(
                             realtime = state.realtime.copy(
                                 cursor = com.agentsanywhere.app.feature.sessiondetail.laterEventCursor(
@@ -1250,16 +1431,24 @@ fun SessionDetailScreen(
                 }
             },
             onSnapshotRequired = { _ ->
-                if (sessionId == id && appVisible) {
-                    withContext(Dispatchers.Main.immediate) { loadInitialSnapshot() }
+                withContext(Dispatchers.Main.immediate) {
+                    if (!isVisitActive() || !appVisible) throw kotlinx.coroutines.CancellationException()
+                    check(loadInitialSnapshot(replaceHistory = true)) {
+                        context.getString(R.string.session_load_messages_failed)
+                    }
                 }
             },
             onRuntimeRefreshRequired = { connectionGeneration, refreshGeneration ->
-                if (sessionId == id && appVisible) {
+                if (isVisitActive() && sessionId == id && appVisible) {
                     val requestState = withContext(Dispatchers.Main.immediate) { state }
-                    val refreshed = controller.refreshRuntimeLiveDomains(id, requestState)
+                    val refreshed = try {
+                        controller.refreshRuntimeLiveDomains(id, requestState)
+                    } catch (error: com.agentsanywhere.app.api.ApiException) {
+                        withContext(Dispatchers.Main.immediate) { invalidateAccess(error) }
+                        return@start
+                    }
                     withContext(Dispatchers.Main.immediate) {
-                        if (sessionId == id && appVisible &&
+                        if (isVisitActive() && sessionId == id && appVisible &&
                             realtimeController.isCurrentRuntimeRefresh(
                                 connectionGeneration,
                                 refreshGeneration,
@@ -1270,9 +1459,12 @@ fun SessionDetailScreen(
                     }
                 }
             },
+            onAccessRevoked = { error ->
+                withContext(Dispatchers.Main.immediate) { invalidateAccess(error) }
+            },
             onConnectionChanged = { connected, recovering, attempt, error ->
                 scope.launch {
-                    if (sessionId != id) return@launch
+                    if (!isVisitActive() || sessionId != id) return@launch
                     state = state.copy(
                         realtime = state.realtime.copy(
                             connected = connected,
@@ -1316,7 +1508,16 @@ fun SessionDetailScreen(
         val id = sessionId.orEmpty()
         openInteractions.filter { it.blocksSession(id) }
     }
-    val runtimeBlocksSubmission = runtimeStatus in setOf(
+    val queueUsable = !isPreparedSession &&
+        state.capabilities.isUsable(SESSION_QUEUE_CAPABILITY, runtimeId, runtimeType)
+    // While a turn runs, or earlier messages still wait, new messages go to
+    // the server-owned queue instead of being refused.
+    val queueMode = queueUsable && connectorOnline &&
+        runtimeStatus != SessionRuntimeStatus.Disconnected &&
+        messageMustWait(runtimeStatus, state.queue)
+    val canSteer = queueMode && runtimeStatus in QUEUEABLE_RUNTIME_STATUSES &&
+        state.capabilities.isUsable(SESSION_STEER_CAPABILITY, runtimeId, runtimeType)
+    val runtimeBlocksSubmission = !queueMode && runtimeStatus in setOf(
         SessionRuntimeStatus.Waiting,
         SessionRuntimeStatus.Pending,
         SessionRuntimeStatus.Running,
@@ -1331,7 +1532,7 @@ fun SessionDetailScreen(
         sessionComposerEnabled(
             takeoverEnabled = takeoverEnabled,
             capabilityFactsFresh = capabilityFactsFresh,
-            canSendMessage = canUseSendMessage,
+            canSendMessage = canUseSendMessage || queueMode,
             canUseCommands = canUseCommands,
         )
     }
@@ -1344,26 +1545,18 @@ fun SessionDetailScreen(
     val commandLookupPending = slashIntent != null && slashIntent.command.isNotEmpty() && canUseCommands &&
         exactCommand == null && state.commands.isLoading
     val commandMode = takeoverEnabled && inputEnabled && slashIntent != null && attachments.isEmpty()
-    // DSH keeps session.send_message available while a turn runs and queues the
-    // message behind it. Runtimes that cannot queue advertise the capability as
-    // unavailable while running, so they still fall through to the busy gate.
-    val canQueueWhileRunning = runtimeStatus == SessionRuntimeStatus.Running &&
-        takeoverEnabled &&
-        (isPreparedSession || canUseSendMessage) &&
-        blockingNotices.isEmpty() &&
-        attachmentsReady &&
-        (attachments.isEmpty() || canUseAttachments)
-    val messageSendable = (!runtimeBlocksSubmission || canQueueWhileRunning) &&
-        blockingNotices.isEmpty() &&
+    val messageSendable = !runtimeBlocksSubmission &&
+        // Queued messages wait behind an open approval instead of answering it.
+        (blockingNotices.isEmpty() || queueMode) &&
         attachmentsReady &&
         (attachments.isEmpty() || canUseAttachments) &&
-        (isPreparedSession || canUseSendMessage)
+        (isPreparedSession || canUseSendMessage || queueMode)
     val goalUsable = connectorOnline && (preparedSession?.goalsEnabled==true || state.capabilities.isUsable("session.goal", runtimeId, runtimeType))
     val goalInput = goalMode || goalUsable && Regex("^/goal(?:\\s|$)").containsMatchIn(draft.trimStart())
     val planInput = com.agentsanywhere.app.feature.sessiondetail.PlanningCommand.parse(draft) != null
     val canSend = (inputEnabled || (goalInput && takeoverEnabled && !goalState?.actions.isNullOrEmpty()) || (planInput && takeoverEnabled && !state.planning?.actions.isNullOrEmpty())) &&
         !state.sending &&
-        !state.interrupting &&
+        !queueSubmitting &&
         !preparedSessionCreating &&
         !state.commandExecuting &&
         (draft.isNotBlank() || attachments.isNotEmpty()) &&
@@ -1566,7 +1759,8 @@ fun SessionDetailScreen(
             if(planningSession==id)goalBusy=false
         }
     }
-    fun sendDraft() {
+    fun sendDraft(delivery: MessageDelivery? = null) {
+        val messageDelivery = delivery ?: if (queueMode) MessageDelivery.Queue else MessageDelivery.Send
         val inputs = if (preparedSession != null) {
             preparedSession.preparedWorkspace?.inputModalities(preparedSelections.model)
         } else {
@@ -1611,7 +1805,7 @@ fun SessionDetailScreen(
         val intent = if (isPreparedSession) null else SlashIntent.parse(raw)
             ?.takeIf { it.isCommandLike && it.command.isNotEmpty() }
         if (id == null || intent == null || !canUseCommands) {
-            sendText(if (isPreparedSession && (planningCreation || planning != null)) raw else text)
+            sendText(if (isPreparedSession && (planningCreation || planning != null)) raw else text, messageDelivery)
             return
         }
         state.commands.commands.exact(intent)?.let { command ->
@@ -1619,14 +1813,14 @@ fun SessionDetailScreen(
             return
         }
         if (state.commands.isLoaded) {
-            sendText(text)
+            sendText(text, messageDelivery)
             return
         }
         // Read the catalog first so an intended command is never sent to the model.
         scope.launch {
             val command = controller.loadCommands(id).getOrNull()?.exact(intent)
             if (draft != raw) return@launch
-            if (command != null) runCommand(command, raw.trimEnd(), clearing = raw) else sendText(text)
+            if (command != null) runCommand(command, raw.trimEnd(), clearing = raw) else sendText(text, messageDelivery)
         }
     }
     LaunchedEffect(
@@ -1748,6 +1942,49 @@ fun SessionDetailScreen(
             // A command allowed mid-turn (e.g. /stop) takes the primary button.
             exactCommand?.allowed(runtimeStatus) != true
     )
+    // With something typed, the primary button queues it; empty, it stops the turn.
+    val queueSubmitReady = queueMode && (draft.isNotBlank() || attachments.isNotEmpty()) &&
+        slashIntent == null && !goalInput && !planInput
+    val alternativeDeliveries = if (queueSubmitReady) {
+        listOfNotNull(
+            MessageDelivery.Interrupt.takeIf { connectorOnline && canUseInterrupt },
+            MessageDelivery.Steer.takeIf { canSteer },
+        )
+    } else {
+        emptyList()
+    }
+
+    fun runQueueAction(action: QueueAction) {
+        val id = sessionId ?: return
+        if (queueBusyId != null) return
+        queueBusyId = when (action) {
+            is QueueAction.Edit -> action.messageId
+            is QueueAction.Delete -> action.messageId
+            is QueueAction.Retry -> action.messageId
+            is QueueAction.SendNow -> action.messageId
+            QueueAction.Resume, QueueAction.Clear -> "*"
+        }
+        scope.launch {
+            val result = when (action) {
+                is QueueAction.Edit -> controller.editQueueItem(id, action.messageId, action.content)
+                is QueueAction.Delete -> controller.deleteQueueItem(id, action.messageId)
+                is QueueAction.Retry -> controller.retryQueueItem(id, action.messageId)
+                is QueueAction.SendNow -> controller.sendQueueItemNow(id, action.messageId)
+                QueueAction.Resume -> controller.resumeQueue(id)
+                QueueAction.Clear -> controller.clearQueue(id)
+            }
+            if (planningSession != id) return@launch
+            result.onSuccess { state = state.copy(queue = mergeQueueState(state.queue, it)) }
+                .onFailure { error ->
+                    showError(error.message?.takeIf(String::isNotBlank) ?: context.getString(R.string.session_queue_action_failed))
+                    controller.loadQueue(id).onSuccess {
+                        if (planningSession == id) state = state.copy(queue = mergeQueueState(state.queue, it))
+                    }
+                }
+            queueBusyId = null
+        }
+    }
+
     val replyTarget = state.session?.runtimeLabel?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.session_agent_fallback)
     val placeholder = when {
@@ -1755,19 +1992,20 @@ fun SessionDetailScreen(
         !takeoverEnabled -> stringResource(R.string.session_read_only_placeholder)
         state.session != null && !connectorOnline -> stringResource(R.string.session_device_offline_placeholder)
         blockingNotices.isNotEmpty() -> stringResource(R.string.session_waiting_approval_placeholder)
+        queueMode && runtimeStatus in QUEUEABLE_RUNTIME_STATUSES -> stringResource(R.string.session_queue_placeholder)
         state.runtime.errorMessage != null -> state.runtime.errorMessage.orEmpty()
         state.runtime.error?.get("code") == "DSH_CONCURRENT_WRITER_DETECTED" ->
             stringResource(R.string.session_dsh_concurrent_writer)
         runtimeStatus == SessionRuntimeStatus.Unknown -> stringResource(R.string.session_runtime_state_unknown)
         runtimeStatus in setOf(SessionRuntimeStatus.Waiting, SessionRuntimeStatus.Pending) ->
             stringResource(R.string.session_pending_placeholder)
-        runtimeStatus == SessionRuntimeStatus.Running && canSend ->
-            stringResource(R.string.session_busy_queue_placeholder)
         runtimeStatus in setOf(SessionRuntimeStatus.Running, SessionRuntimeStatus.Stopping) ->
             stringResource(R.string.session_busy_placeholder)
         runtimeStatus in setOf(SessionRuntimeStatus.WaitingApproval, SessionRuntimeStatus.Blocked) ->
             stringResource(R.string.session_waiting_approval_placeholder)
-        runtimeStatus == SessionRuntimeStatus.Error -> stringResource(R.string.session_error_placeholder)
+        runtimeStatus == SessionRuntimeStatus.Error ->
+            runtimeErrorText(context, state.runtime.error?.get("code") as? String, null)
+                ?: stringResource(R.string.session_error_placeholder)
         runtimeStatus == SessionRuntimeStatus.Disconnected -> stringResource(R.string.session_device_offline_placeholder)
         !canUseSendMessage && !canUseCommands -> stringResource(R.string.session_send_unavailable)
         inputEnabled -> stringResource(R.string.session_reply_to, replyTarget)
@@ -1848,6 +2086,7 @@ fun SessionDetailScreen(
                                 sessionId = sessionId.orEmpty(),
                                 workspaceRoot = state.session?.cwd,
                                 controller = controller,
+                                visit = visit,
                                 loadWorkspaceImage = { path, cacheOnly ->
                                     val session = state.session
                                     val root = session?.cwd.orEmpty()
@@ -1879,12 +2118,14 @@ fun SessionDetailScreen(
                                 bottomContentPadding = timelineBottomPadding,
                                 hasMore = state.hasMore,
                                 loadingOlder = state.timeline.loadingOlder,
+                                historyError = state.timeline.historyErrorMessage != null,
                                 onLoadOlder = { loadOlderMessages() },
                                 onPreviewAttachment = { previewImage = AttachmentPreview.Remote(it) },
                                 onOpenAttachment = ::openAttachment,
                                 onCopyMessage = ::copyMessageText,
                                 onShareReply = ::requestShare,
                                 onOpenFile = ::openReferencedFile,
+                                onFailedMessage = { failedMessageId = it.id },
                                 onRespondNotice = ::respondNotice,
                             )
                         }
@@ -1923,6 +2164,20 @@ fun SessionDetailScreen(
                                     darkMode = darkMode,
                                     modifier = Modifier.padding(bottom = 6.dp),
                                 )
+                                val recoveryGeneration = state.runtime.metadata["ownerGeneration"] as? String
+                                if (state.runtime.metadata["nativeHistory"] != true && sessionId != null && !recoveryGeneration.isNullOrEmpty() &&
+                                    state.capabilities.find("session.recover", runtimeId, runtimeType)?.let {
+                                        it.supported && it.available && (it.allowed || it.unavailableReason == "session_not_taken_over")
+                                    } == true
+                                ) {
+                                    AgentRecoveryControls(
+                                        sessionId = sessionId,
+                                        generation = recoveryGeneration,
+                                        enabled = connectorOnline,
+                                        onRecover = { body -> controller.nativeHistoryAction(sessionId, body, false) },
+                                        onSettled = { loadInitialSnapshot() },
+                                    )
+                                }
                                 if (state.runtime.metadata["nativeHistory"] == true && sessionId != null) {
                                     NativeHistoryControls(
                                         sessionId = sessionId,
@@ -1945,6 +2200,15 @@ fun SessionDetailScreen(
                                 goalReplacement?.let { replacement ->
                                     androidx.compose.material3.AlertDialog(onDismissRequest={goalReplacement=null},title={androidx.compose.material3.Text(stringResource(R.string.goal_replace_title))},text={androidx.compose.material3.Text(replacement.first,maxLines=4)},confirmButton={androidx.compose.material3.TextButton(onClick={goalReplacement=null;goalAction("set",replacement.first,replacement.second,true)}){androidx.compose.material3.Text(stringResource(R.string.goal_replace))}},dismissButton={androidx.compose.material3.TextButton(onClick={goalReplacement=null}){androidx.compose.material3.Text(stringResource(R.string.goal_cancel))}})
                                 }
+                                if (planTarget == null) SessionMessageQueuePanel(
+                                    queue = state.queue,
+                                    runtimeStatus = runtimeStatus,
+                                    darkMode = darkMode,
+                                    canControl = queueUsable,
+                                    canInterrupt = canUseInterrupt,
+                                    busyId = queueBusyId,
+                                    onAction = ::runQueueAction,
+                                )
                                 if (planTarget == null) MessageComposer(
                                     darkMode = darkMode,
                                     draft = if (takeoverEnabled) draft else "",
@@ -1954,8 +2218,8 @@ fun SessionDetailScreen(
                                     inputEnabled = inputEnabled,
                                     attachmentsEnabled = inputEnabled && canUseAttachments && !commandMode,
                                     canSend = canSend,
-                                    sending = state.sending,
-                                    showInterrupt = showInterrupt,
+                                    sending = state.sending || queueSubmitting,
+                                    showInterrupt = showInterrupt && !queueSubmitReady,
                                     interrupting = state.interrupting,
                                     placeholder = placeholder,
                                     attachments = if (takeoverEnabled) attachments else emptyList(),
@@ -1971,8 +2235,10 @@ fun SessionDetailScreen(
                                     onRetryAttachment = ::retryPendingAttachment,
                                     onPreviewAttachment = { previewImage = AttachmentPreview.Local(it) },
                                     onReadOnlyClick = ::handleReadOnlyComposerClick,
-                                    onSend = ::sendDraft,
+                                    onSend = { sendDraft() },
                                     onInterrupt = ::interrupt,
+                                    alternativeDeliveries = alternativeDeliveries,
+                                    onSendWith = { sendDraft(it) },
                                 )
                             }
                         }
@@ -1981,7 +2247,8 @@ fun SessionDetailScreen(
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
                         SessionDetailHeader(
-                            title = state.session?.title ?: stringResource(R.string.session_title_fallback),
+                            title = state.session?.title?.takeIf(String::isNotBlank)
+                                ?: stringResource(R.string.session_title_fallback),
                             darkMode = darkMode,
                             onLeftClick = ::openRuntimeSettings,
                             onRightClick = { scope.launch { pagerState.animateScrollToPage(1) } },
@@ -2101,6 +2368,35 @@ fun SessionDetailScreen(
             .distinctBy(TimelineAttachment::fileId)
             .map(AttachmentPreview::Remote)
     }
+    filePreviewTarget?.let { target ->
+        RemoteFilePreviewDialog(
+            target = target,
+            filesController = filesController,
+            onDismiss = { filePreviewTarget = null },
+        )
+    }
+    // Closes by itself when the message is resent or its Server echo arrives.
+    failedMessageId
+        ?.let { id -> state.messages.firstOrNull { it.id == id && it.isFailedLocalSend } }
+        ?.let { message ->
+            DeviceConfirmDialog(
+                title = stringResource(R.string.session_failed_send_title),
+                body = stringResource(
+                    R.string.session_failed_send_body,
+                    message.errorMessage?.takeIf(String::isNotBlank)
+                        ?: stringResource(R.string.session_send_failed),
+                ),
+                confirmLabel = stringResource(R.string.common_delete),
+                danger = true,
+                onDismiss = { failedMessageId = null },
+                onConfirm = {
+                    failedMessageId = null
+                    optimisticSessionId?.let { id ->
+                        state = controller.discardFailedMessage(id, state, message.id)
+                    }
+                },
+            )
+        }
     previewImage?.let { preview ->
         AttachmentPreviewDialog(
             preview = preview,
@@ -2621,3 +2917,13 @@ private const val MAX_ATTACHMENT_FILES = 6
 private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 private const val ATTACHMENT_READ_BUFFER_BYTES = 64 * 1024
 private const val SESSION_DETAIL_LOG_TAG = "SessionDetail"
+
+
+/** Ask at most once per app process; the system stops prompting after the user declines twice. */
+private var notificationPermissionRequested = false
+
+private fun shouldRequestNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !notificationPermissionRequested &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED

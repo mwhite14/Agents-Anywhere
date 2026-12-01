@@ -5,13 +5,14 @@ import { receiptKey } from './attachments.js'
 import type { SnapshotPage, SnapshotRequest, SnapshotResult, SyncBatch as WireBatch } from '../generated/dsh-sync.js'
 import { MeshCallError } from 'meshcall'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { SessionLogSnapshot } from '@deepseek-ai/dsh-session-query'
 import { createProjection, replayHistory, PROJECTION_VERSION, type SessionProjection } from './history.js'
 import { sessionId } from './identity.js'
 import type { NativeChange, NativeRuntime } from './native.js'
 import { record, type TimelineItem } from './types.js'
+import { latestTurnOutcome, turnOutcome, turnOutcomeNotice } from './turn-outcome.js'
 import type { SourceState } from './sessions/source.js'
 
 export type SyncOperation = { kind: string, [key: string]: unknown }
@@ -347,6 +348,25 @@ export class SyncFeed {
   private async notices(id: string): Promise<void> {
     for (const notice of [...this.native.questions.notices(this.namespace, id), ...this.native.approvals.notices(this.namespace, id)]) await this.notification('notice.upsert', notice)
   }
+  /**
+   * A turn that failed or ended without a reply opens an error card; the next
+   * turn closes the previous one. Both read the live log, so a card the Bridge
+   * opened before a restart is still closed.
+   */
+  private async outcomeNotice(id: string, event: SessionEvent): Promise<ReturnType<typeof turnOutcomeNotice> | undefined> {
+    const events = this.native.ctx.sessions.get(id as SessionId)?.snapshotEvents()
+    if (!events) return undefined
+    if (event.type === 'turn/start') {
+      const previous = latestTurnOutcome(events, Number(event.seq))
+      return previous && turnOutcomeNotice(this.namespace, id, previous, 'closed')
+    }
+    const outcome = turnOutcome(events, Number(event.seq))
+    if (!outcome) return undefined
+    this.native.diagnostics.log('warn', outcome.kind === 'failed' ? 'turn.failed' : 'turn.no_reply', { streamId: this.id, sessionId: id,
+      reason: outcome.reason, steps: outcome.steps, ...(outcome.error ? { code: outcome.error.code } : {}) })
+    const continuable = outcome.kind === 'failed' && await this.native.continuable(id as SessionId, outcome.endSeq)
+    return turnOutcomeNotice(this.namespace, id, { ...outcome, continuable })
+  }
   private async state(id: string, snapshot?: SessionLogSnapshot & { bridgeRevision?: string }): Promise<void> {
     if (!this.published.has(id) || !await this.native.visible(id)) return
     const log = this.native.ctx.sessions.get(id as SessionId)
@@ -422,9 +442,50 @@ export class SyncFeed {
       this.native.diagnostics.log('error', 'sync.runtime_update_failed', { streamId: this.id, phase }, error)
     }
   }
-  private async changes(changes: NativeChange[]): Promise<void> {
+  /**
+   * Delivers the queued changes of individual sessions while the startup scan
+   * still runs, so a session someone is working in streams after its own
+   * baseline instead of after the whole inventory (#504). A session that has
+   * no baseline yet gets one first; runtime-wide changes and visibility
+   * reconciliation wait for the end of the scan.
+   */
+  private async liveChanges(): Promise<void> {
+    const live = this.queue.filter((change): change is Extract<NativeChange, { id: string }> => 'id' in change)
+    if (!live.length) return
+    this.queue = this.queue.filter(change => !('id' in change))
+    const ids = new Set(live.map(change => change.id))
+    for (const id of ids) {
+      // Later chunks must not merge into a change that is already being delivered.
+      this.lastQueued.delete(id)
+      for (const kind of SESSION_INVALIDATIONS) this.queuedInvalidations.delete(`${kind}:${id}`)
+    }
+    this.queuedBytes = this.queue.reduce((total, change) => total + jsonBytes(change), 0)
+    // Imported sessions first: another session's capture must not hold up their updates.
+    const imported = live.filter(change => this.published.has(change.id))
+    const pending = live.filter(change => !this.published.has(change.id))
+    let reconcile = await this.deliverLive(imported)
+    for (const id of new Set(pending.map(change => change.id))) {
+      if (!this.published.has(id) && await this.native.visible(id)) await this.baseline(id, true)
+    }
+    if (await this.deliverLive(pending)) reconcile = true
+    if (reconcile && !this.queuedInvalidations.has('visibility')) {
+      this.queuedInvalidations.add('visibility')
+      this.queue.push({ type: 'visibility' })
+    }
+  }
+  private async deliverLive(changes: NativeChange[]): Promise<boolean> {
+    if (!changes.length) return false
+    this.bufferedOperations = []
+    const reconcile = await this.changes(changes, false)
+    await this.flushOperations()
+    this.bufferedOperations = undefined
+    return reconcile
+  }
+  /** Applies changes; returns whether a visibility reconciliation is still due when `reconcileNow` is false. */
+  private async changes(changes: NativeChange[], reconcileNow = true): Promise<boolean> {
     const touched = new Set<string>(), statuses = new Set<string>(), capabilities = new Set<string>()
     const ended: [string, Record<string, unknown>][] = []
+    const outcomes: [string, ReturnType<typeof turnOutcomeNotice>][] = []
     let reconcile = false, runtimeCapabilities = false, allSessionCapabilities = false
     for (const change of changes) {
       if (change.type === 'capabilities' || change.type === 'commands') {
@@ -491,6 +552,10 @@ export class SyncFeed {
               : ['aborted', 'interrupted'].includes(change.event.data.reason.kind) ? 'interrupted' : 'completed',
           }])
           // `todo/write` republishes state so clients get the current list.
+          if (change.event.type === 'turn/start' || change.event.type === 'turn/end') {
+            const notice = await this.outcomeNotice(id, change.event)
+            if (notice) outcomes.push([id, notice])
+          }
           if (['turn/start', 'turn/end', 'approval/asked', 'approval/decided', 'model/selection', 'request/header',
             'permission/preset', 'sandbox/mode', 'approval/policy', 'agent-preset/selected', 'todo/write'].includes(change.event.type)) statuses.add(id)
           // An evicted projection resumes from its committed checkpoint; the replayed log already holds this event.
@@ -519,18 +584,25 @@ export class SyncFeed {
     for (const [id, params] of ended) await this.sessionOperation(id, 'turnEnded', async () => {
       if (this.published.has(id) && await this.native.visible(id)) await this.notification('session.turnEnded', params)
     })
+    for (const [id, notice] of outcomes) await this.sessionOperation(id, 'turnOutcome', async () => {
+      if (this.published.has(id) && await this.native.visible(id)) await this.notification('notice.upsert', notice)
+    })
     for (const id of statuses) await this.sessionOperation(id, 'state', () => this.state(id))
     if (runtimeCapabilities) await this.runtimeOperation('capabilities', async () => this.notification('runtime.capability.updated', await this.native.capabilities()))
     if (allSessionCapabilities) for (const id of this.published.keys()) capabilities.add(id)
     for (const id of capabilities) await this.sessionOperation(id, 'capabilities', async () => {
       if (this.published.has(id)) await this.notification('session.capability.updated', await this.native.capabilities(this.published.get(id), id as SessionId))
     })
+    if (!reconcileNow) return reconcile
     if (reconcile) await this.reconcile()
+    return false
   }
   private async run(): Promise<void> {
     await this.notification('session.inventory.begin', { scanToken: this.id })
     await this.native.inventory(this.abort.signal, async entry => {
-      await this.baseline(entry.header.id, true)
+      // A session the live changes below already imported needs no second capture.
+      if (!this.published.has(entry.header.id)) await this.baseline(entry.header.id, true)
+      await this.liveChanges()
       await this.rememberCheckpoints()
       this.trimProjections()
     })

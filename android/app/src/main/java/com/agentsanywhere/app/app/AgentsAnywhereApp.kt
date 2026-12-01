@@ -200,11 +200,14 @@ fun AgentsAnywhereApp(
             sessionStore = sessionStore,
         )
     }
-    val sessionDetailController = remember(context, sessionStore, apiClient) {
+    val sessionDetailController = remember(context, sessionStore, apiClient, sessionStore.readAuthSessionId()) {
         SessionDetailController(
             sessionsApi = SessionsApi(apiClient),
             sessionStore = sessionStore,
         )
+    }
+    DisposableEffect(sessionDetailController) {
+        onDispose { sessionDetailController.dispose() }
     }
     val filesController = remember(context, sessionStore, apiClient) {
         FilesController(
@@ -736,6 +739,7 @@ fun AgentsAnywhereApp(
             }
         },
         deviceAgents = devicesController,
+        deviceSettings = devicesController,
         onBulkSetSessionsArchived = { ids, archived ->
             if (!hasAuthSession) {
                 Result.failure(IllegalStateException("Sign in again to update sessions."))

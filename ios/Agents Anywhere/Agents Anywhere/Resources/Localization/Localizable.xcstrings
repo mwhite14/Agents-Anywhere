@@ -1,6 +1,542 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "排队": {
+      "comment": "Shared with Web: dashboard.session.deliveryQueue. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队"
+          }
+        }
+      }
+    },
+    "引导当前任务": {
+      "comment": "Shared with Web: dashboard.session.deliverySteer. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steer current task"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引导当前任务"
+          }
+        }
+      }
+    },
+    "打断并发送": {
+      "comment": "Shared with Web: dashboard.session.deliveryInterrupt. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupt and send"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打断并发送"
+          }
+        }
+      }
+    },
+    "继续发送": {
+      "comment": "Shared with Web: dashboard.session.queueResume. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue sending"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续发送"
+          }
+        }
+      }
+    },
+    "全部清空": {
+      "comment": "Shared with Web: dashboard.session.queueClear. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear all"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部清空"
+          }
+        }
+      }
+    },
+    "上一个任务出错，排队消息已暂停": {
+      "comment": "Shared with Web: dashboard.session.queuePausedError. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last task failed, so queued messages are paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一个任务出错，排队消息已暂停"
+          }
+        }
+      }
+    },
+    "第一条消息发送失败，后面的消息不会发出": {
+      "comment": "Shared with Web: dashboard.session.queuePausedFailed. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first message failed to send; later messages won't go out"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一条消息发送失败，后面的消息不会发出"
+          }
+        }
+      }
+    },
+    "显示全部 %lld 条": {
+      "comment": "Shared with Web: dashboard.session.queueShowAll. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部 %lld 条"
+          }
+        }
+      }
+    },
+    "立即发送（打断当前任务）": {
+      "comment": "Shared with Web: dashboard.session.queueSendNow. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send now (interrupts the current task)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即发送（打断当前任务）"
+          }
+        }
+      }
+    },
+    "编辑": {
+      "comment": "Shared with Web: dashboard.session.queueEdit. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑"
+          }
+        }
+      }
+    },
+    "发送中": {
+      "comment": "Shared with Web: dashboard.session.queueSending. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送中"
+          }
+        }
+      }
+    },
+    "发送失败": {
+      "comment": "Shared with Web: dashboard.session.queueFailed. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送失败"
+          }
+        }
+      }
+    },
+    "等待打断": {
+      "comment": "Shared with Web: dashboard.session.queueInterrupting. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待打断"
+          }
+        }
+      }
+    },
+    "排队中": {
+      "comment": "Shared with Web: dashboard.session.queueWaiting. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队中"
+          }
+        }
+      }
+    },
+    "Agent 运行中，点发送排队，任务结束后自动发送": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent is running. Tap send to queue; it sends when the task ends"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 运行中，点发送排队，任务结束后自动发送"
+          }
+        }
+      }
+    },
+    "编辑排队消息": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit queued message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑排队消息"
+          }
+        }
+      }
+    },
+    "排队消息操作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued message actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队消息操作"
+          }
+        }
+      }
+    },
+    "%lld 个附件": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld attachments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个附件"
+          }
+        }
+      }
+    },
+    "%lld 条消息排队中": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld message queued"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld messages queued"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条消息排队中"
+          }
+        }
+      }
+    },
+    "未找到本机的 Agent 命令行。请先安装该 Agent，或在实例配置中填写它的路径。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's command-line tool was not found on this device. Install the agent, or set its path in the instance configuration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到本机的 Agent 命令行。请先安装该 Agent，或在实例配置中填写它的路径。"
+          }
+        }
+      }
+    },
+    "无法直接启动该 Agent 的批处理入口，请在实例配置中填写实际可执行文件的路径。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's batch-file launcher cannot be started directly. Set the path of the actual executable in the instance configuration."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法直接启动该 Agent 的批处理入口，请在实例配置中填写实际可执行文件的路径。"
+          }
+        }
+      }
+    },
+    "Agent 的 ACP 入口不可用，请确认它安装完整，并能在本机运行它的 ACP 检查命令。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's ACP entry point is unavailable. Make sure the agent is fully installed and its ACP check runs on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 的 ACP 入口不可用，请确认它安装完整，并能在本机运行它的 ACP 检查命令。"
+          }
+        }
+      }
+    },
+    "当前 Agent 版本不受支持，请升级后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent version is not supported. Upgrade it and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Agent 版本不受支持，请升级后重试。"
+          }
+        }
+      }
+    },
+    "Agent 需要先在本机完成登录或模型配置。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to the agent or configure its model on this device first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 需要先在本机完成登录或模型配置。"
+          }
+        }
+      }
+    },
+    "Agent 无法创建会话，请在本机检查它的模型与认证配置。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent could not create a session. Check its model and sign-in settings on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 无法创建会话，请在本机检查它的模型与认证配置。"
+          }
+        }
+      }
+    },
+    "Agent 无法恢复此会话：原会话可能已不存在，或 Agent 配置已变化。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent could not resume this session. The original session may no longer exist, or the agent's configuration changed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 无法恢复此会话：原会话可能已不存在，或 Agent 配置已变化。"
+          }
+        }
+      }
+    },
+    "当前 Agent 运行中追加指令暂不支持附件。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent does not accept attachments when adding instructions to a running turn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Agent 运行中追加指令暂不支持附件。"
+          }
+        }
+      }
+    },
+    "当前模型声明不支持图片输入，请移除图片或切换支持图片的模型。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current model does not declare image input. Remove the image or switch to a model that supports images."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前模型声明不支持图片输入，请移除图片或切换支持图片的模型。"
+          }
+        }
+      }
+    },
+    "命令目录已变化，请刷新。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The command list has changed. Refresh it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命令目录已变化，请刷新。"
+          }
+        }
+      }
+    },
+    "命令与原始输入不一致。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The command does not match the original input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命令与原始输入不一致。"
+          }
+        }
+      }
+    },
     "": {
       "extractionState": "manual",
       "localizations": {
@@ -233,13 +769,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld failed to switch and went back to their previous channel"
+            "value": "%lld failed to switch and went back to their previous gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 个切换失败，已恢复原渠道"
+            "value": "%lld 个切换失败，已恢复原网关"
           }
         }
       }
@@ -1241,6 +1777,23 @@
         }
       }
     },
+    "另一个进程正在准备 Agent 运行环境，请稍后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another process is preparing the agent runtime. Try again shortly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个进程正在准备 Agent 运行环境，请稍后重试。"
+          }
+        }
+      }
+    },
     "Agent 运行环境安装失败，请检查网络后重试。": {
       "extractionState": "manual",
       "localizations": {
@@ -1544,13 +2097,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anywhere is the current channel. Runtimes that follow it switch automatically."
+            "value": "Anywhere is the current gateway. Runtimes that follow it switch automatically."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anywhere 是当前渠道，跟随当前渠道的 Runtime 会自动切换。"
+            "value": "Anywhere 是当前网关，跟随当前网关的 Runtime 会自动切换。"
           }
         }
       }
@@ -1729,6 +2282,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已归档"
+          }
+        }
+      }
+    },
+    "Ask before quitting on shutdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask before quitting on shutdown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关机时询问是否退出"
           }
         }
       }
@@ -2010,13 +2580,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes its own global settings; choose a channel for it to confirm"
+            "value": "Changes its own global settings; choose a gateway for it to confirm"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会修改它自身的全局配置，需要单独为它指定渠道并确认"
+            "value": "会修改它自身的全局配置，需要单独为它指定网关并确认"
           }
         }
       }
@@ -2027,13 +2597,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Channel for this runtime"
+            "value": "Gateway for this runtime"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个 Runtime 的渠道"
+            "value": "这个 Runtime 的网关"
           }
         }
       }
@@ -2885,6 +3455,23 @@
         }
       }
     },
+    "Couldn't load device settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load device settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取设备设置。"
+          }
+        }
+      }
+    },
     "Couldn't read the Tokens Anywhere account right now.": {
       "comment": "Shared with Web: pages.settings.modelConfigs.account.loadFailed. Sync with ios/scripts/web_copy.py.",
       "extractionState": "manual",
@@ -2917,6 +3504,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂时读不到用量。"
+          }
+        }
+      }
+    },
+    "Couldn't save the device setting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the device setting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备设置未保存。"
           }
         }
       }
@@ -2998,13 +3602,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current channel"
+            "value": "Current gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前渠道"
+            "value": "当前网关"
           }
         }
       }
@@ -3504,13 +4108,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each runtime uses one channel at a time. Runtimes follow the current channel unless you choose one for them; runtimes with running tasks switch once the tasks end."
+            "value": "Each runtime uses one gateway at a time. Runtimes follow the current gateway unless you choose one for them; runtimes with running tasks switch once the tasks end."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每个 Runtime 同一时间只使用一个渠道。没有单独指定的 Runtime 跟随当前渠道；有任务在运行的 Runtime 等任务结束后再切换。"
+            "value": "每个 Runtime 同一时间只使用一个网关。没有单独指定的 Runtime 跟随当前网关；有任务在运行的 Runtime 等任务结束后再切换。"
           }
         }
       }
@@ -3885,13 +4489,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow the current channel (%@)"
+            "value": "Follow the current gateway (%@)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跟随当前渠道（%@）"
+            "value": "跟随当前网关（%@）"
           }
         }
       }
@@ -4172,13 +4776,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Its chosen model is not in this channel"
+            "value": "Its chosen model is not in this gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "它选择的模型不在这个渠道里"
+            "value": "它选择的模型不在这个网关里"
           }
         }
       }
@@ -4230,7 +4834,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Key 已轮换，使用 Anywhere 渠道的 Runtime 会写入新 Key。"
+            "value": "Key 已轮换，使用 Anywhere 网关的 Runtime 会写入新 Key。"
           }
         }
       }
@@ -4349,13 +4953,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link your Tokens Anywhere account to use its models as a channel."
+            "value": "Link your Tokens Anywhere account to use its models as a gateway."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "链接 Tokens Anywhere 账户后，可以把它的模型作为一个渠道使用。"
+            "value": "链接 Tokens Anywhere 账户后，可以把它的模型作为一个网关使用。"
           }
         }
       }
@@ -4373,6 +4977,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "列表项不能重复。"
+          }
+        }
+      }
+    },
+    "Loading device settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading device settings…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取设备设置…"
           }
         }
       }
@@ -4680,13 +5301,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Model channels"
+            "value": "Model gateways"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "模型渠道"
+            "value": "模型网关"
           }
         }
       }
@@ -5178,7 +5799,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有 Runtime 使用 Anywhere 渠道。"
+            "value": "还没有 Runtime 使用 Anywhere 网关。"
           }
         }
       }
@@ -5250,6 +5871,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有工作目录。"
+          }
+        }
+      }
+    },
+    "Node 下载失败，请检查网络后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading Node failed. Check the network and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Node 下载失败，请检查网络后重试。"
           }
         }
       }
@@ -6866,13 +7504,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Runtimes still use the Anywhere channel. Switch them to another channel first."
+            "value": "Runtimes still use the Anywhere gateway. Switch them to another gateway first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还有 Runtime 在用 Anywhere 渠道，请先切换到其他渠道。"
+            "value": "还有 Runtime 在用 Anywhere 网关，请先切换到其他网关。"
           }
         }
       }
@@ -6927,6 +7565,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存，正在应用到使用 Tokens Anywhere 的 Runtime。"
+          }
+        }
+      }
+    },
+    "Saved. It takes effect when the device comes online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. It takes effect when the device comes online."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备离线，上线后生效"
           }
         }
       }
@@ -7199,13 +7854,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set Anywhere as the current channel, or choose it for single runtimes under Current channel."
+            "value": "Set Anywhere as the current gateway, or choose it for single runtimes under Current gateway."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可以把 Anywhere 设为当前渠道，或在「当前渠道」里为单个 Runtime 指定。"
+            "value": "可以把 Anywhere 设为当前网关，或在「当前网关」里为单个 Runtime 指定。"
           }
         }
       }
@@ -7216,13 +7871,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set as current channel"
+            "value": "Set as current gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设为当前渠道"
+            "value": "设为当前网关"
           }
         }
       }
@@ -7736,13 +8391,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "That channel no longer exists."
+            "value": "That gateway no longer exists."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个渠道已不存在。"
+            "value": "这个网关已不存在。"
           }
         }
       }
@@ -7928,13 +8583,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The channel's profile is no longer available"
+            "value": "The gateway's profile is no longer available"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "渠道对应的配置已不可用"
+            "value": "网关对应的配置已不可用"
           }
         }
       }
@@ -8289,13 +8944,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The runtime is switching channels. Try again shortly."
+            "value": "The runtime is switching gateways. Try again shortly."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Runtime 正在切换渠道，请稍后再试。"
+            "value": "Runtime 正在切换网关，请稍后再试。"
           }
         }
       }
@@ -9012,13 +9667,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This profile is a channel in use. Switch to another channel first."
+            "value": "This profile is a gateway in use. Switch to another gateway first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这份配置是正在使用的渠道，请先切换到其他渠道。"
+            "value": "这份配置是正在使用的网关，请先切换到其他网关。"
           }
         }
       }
@@ -9818,6 +10473,23 @@
         }
       }
     },
+    "When on, Agents Anywhere asks before quitting when the computer shuts down or restarts. When off, it quits right away and never blocks shutdown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, Agents Anywhere asks before quitting when the computer shuts down or restarts. When off, it quits right away and never blocks shutdown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后，电脑关机或重启时先弹窗确认再退出；关闭时直接退出，不阻止关机。"
+          }
+        }
+      }
+    },
     "Workspace": {
       "extractionState": "manual",
       "localizations": {
@@ -10335,6 +11007,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型 Gateway"
+          }
+        }
+      }
+    },
+    "dashboard.device.runtimeConfigFields.agentCliPath.label": {
+      "comment": "Shared with Web: dashboard.device.runtimeConfigFields.agentCliPath.label. Sync with ios/scripts/web_copy.py.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent executable path (optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent 可执行文件路径（可选）"
           }
         }
       }
@@ -11926,13 +12616,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anywhere channel"
+            "value": "Anywhere gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anywhere 渠道"
+            "value": "Anywhere 网关"
           }
         }
       }
@@ -13992,6 +14682,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "原生会话身份不一致，已停止操作。"
+          }
+        }
+      }
+    },
+    "执行者已断开": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent disconnected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行者已断开"
+          }
+        }
+      }
+    },
+    "重新连接后可以继续这个会话，未确认的消息不会自动重发。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect to continue this session. Unconfirmed messages are not resent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接后可以继续这个会话，未确认的消息不会自动重发。"
           }
         }
       }
@@ -22250,13 +22974,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upgrade the Connector to synchronize channels safely"
+            "value": "Upgrade the Connector to synchronize gateways safely"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请升级 Connector 后同步渠道"
+            "value": "请升级 Connector 后同步网关"
           }
         }
       }
@@ -22319,13 +23043,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Runtimes using Tokens Anywhere will restart and interrupt running tasks. Offline devices must reconnect before this account can be signed out. Other selected channels are kept."
+            "value": "Runtimes using Tokens Anywhere will restart and interrupt running tasks. Offline devices must reconnect before this account can be signed out. Other selected gateways are kept."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 Tokens Anywhere 的 Runtime 将重启并中断运行中的任务；离线设备需上线完成切换后才能退出。其他已选渠道保持不变。"
+            "value": "使用 Tokens Anywhere 的 Runtime 将重启并中断运行中的任务；离线设备需上线完成切换后才能退出。其他已选网关保持不变。"
           }
         }
       }
@@ -22688,13 +23412,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld failed and went back to the previous channel"
+            "value": "%lld failed and went back to the previous gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 个切换失败，已恢复原渠道"
+            "value": "%lld 个切换失败，已恢复原网关"
           }
         }
       }
@@ -22766,13 +23490,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Channel for %@"
+            "value": "Gateway for %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 使用的渠道"
+            "value": "%@ 使用的网关"
           }
         }
       }
@@ -22892,13 +23616,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link a Tokens Anywhere account, then apply the Tokens Anywhere channel to give the runtimes on every device the models Tokens Anywhere provides."
+            "value": "Linking a Tokens Anywhere account automatically applies its gateway to runtimes without a gateway override and interrupts their running tasks."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "链接 Tokens Anywhere 账户后，可以应用 Tokens Anywhere 渠道，各设备的 Runtime 会自动接入 Tokens Anywhere 提供的模型。"
+            "value": "链接 Tokens Anywhere 账户后自动应用其网关，未单独指定网关的 Runtime 会切换，运行中的任务会被中断。"
           }
         }
       }
@@ -22982,13 +23706,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apply this channel immediately to runtimes without a channel of their own. Running tasks will be interrupted."
+            "value": "Apply this gateway immediately to runtimes without a gateway of their own. Running tasks will be interrupted."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "立即应用此渠道，运行中的任务会被中断。没有单独指定渠道的 Runtime 都会使用它。"
+            "value": "立即应用此网关，运行中的任务会被中断。没有单独指定网关的 Runtime 都会使用它。"
           }
         }
       }
@@ -23054,13 +23778,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Channel applied. Runtimes are switching."
+            "value": "Gateway applied. Runtimes are switching."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "渠道已应用，各 Runtime 正在切换。"
+            "value": "网关已应用，各 Runtime 正在切换。"
           }
         }
       }
@@ -23090,13 +23814,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow applied channel"
+            "value": "Follow applied gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跟随已应用渠道"
+            "value": "跟随已应用网关"
           }
         }
       }
@@ -23227,24 +23951,6 @@
         }
       }
     },
-    "pages.settings.modelConfigs.native.description": {
-      "comment": "Shared with Web: pages.settings.modelConfigs.native.description. Sync with ios/scripts/web_copy.py.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No model connection is written; runtimes use their own model settings on the device."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不写入模型连接，Runtime 使用设备上它自己的模型配置。"
-          }
-        }
-      }
-    },
     "pages.settings.modelConfigs.reason.confirmation_required": {
       "comment": "Shared with Web: pages.settings.modelConfigs.reason.confirmation_required. Sync with ios/scripts/web_copy.py.",
       "extractionState": "manual",
@@ -23252,7 +23958,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes its own global settings; choose a channel for it and confirm"
+            "value": "Changes its own global settings; choose a gateway for it and confirm"
           }
         },
         "zh-Hans": {
@@ -23270,13 +23976,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Upgrade the Connector to synchronize channels safely"
+            "value": "Upgrade the Connector to synchronize gateways safely"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请升级 Connector 后同步渠道"
+            "value": "请升级 Connector 后同步网关"
           }
         }
       }
@@ -23360,13 +24066,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The chosen model is not on this channel"
+            "value": "The chosen model is not on this gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所选模型不在这个渠道里"
+            "value": "所选模型不在这个网关里"
           }
         }
       }
@@ -23432,13 +24138,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The channel is no longer available"
+            "value": "The gateway is no longer available"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "渠道已不可用"
+            "value": "网关已不可用"
           }
         }
       }
@@ -23774,13 +24480,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch failed, back on the previous channel"
+            "value": "Switch failed, back on the previous gateway"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "切换失败，已恢复原渠道"
+            "value": "切换失败，已恢复原网关"
           }
         }
       }
@@ -23864,13 +24570,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No runtimes use this channel yet."
+            "value": "No runtimes use this gateway yet."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有 Runtime 使用这个渠道。"
+            "value": "还没有 Runtime 使用这个网关。"
           }
         }
       }
@@ -27281,6 +27987,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "目标操作失败。"
+          }
+        }
+      }
+    },
+    "Claude 恢复会话后没有回复这条消息。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude did not reply to this message after resuming the session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 恢复会话后没有回复这条消息。"
+          }
+        }
+      }
+    },
+    "这次计划审阅已失效，请刷新会话后重新确认。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This plan review has expired. Refresh the session before confirming again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这次计划审阅已失效，请刷新会话后重新确认。"
+          }
+        }
+      }
+    },
+    "当前会话无法进入或继续规划。请检查所选 Agent 和连接状态。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning is unavailable for this session. Check the selected agent and its connection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前会话无法进入或继续规划。请检查所选 Agent 和连接状态。"
           }
         }
       }

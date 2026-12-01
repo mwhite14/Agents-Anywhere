@@ -3,9 +3,11 @@ import { access, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { checkClient } from './check-client.ts'
+import { checkComponentStyles } from './check-component-styles.ts'
 
 interface Manifest {
   name: string
+  icon?: string
   exports: Record<string, string | { types: string; default: string }>
   dsh: {
     bundle: { patch: string }
@@ -16,6 +18,9 @@ interface Manifest {
 const root = new URL('../', import.meta.url)
 const manifest = JSON.parse(await readFile(new URL('package.json', root), 'utf8')) as Manifest
 
+assert.ok(manifest.icon, 'package.json must declare icon')
+await access(new URL(manifest.icon, root))
+
 for (const target of Object.values(manifest.exports)) {
   for (const file of typeof target === 'string' ? [target] : [target.types, target.default]) {
     if (file.includes('*')) continue
@@ -24,8 +29,14 @@ for (const target of Object.values(manifest.exports)) {
 }
 await access(new URL(manifest.dsh.bundle.patch, root))
 for (const language of ['zh', 'en']) {
-  const locale = JSON.parse(await readFile(new URL(`locale/${language}.json`, root), 'utf8')) as { meta: { title: string; description: string } }
+  const locale = JSON.parse(await readFile(new URL(`locale/${language}.json`, root), 'utf8')) as { meta: { title: string; description: string; detail?: string } }
   assert.ok(locale.meta.title && locale.meta.description, 'Official plugin details require localized package metadata')
+  assert.ok(locale.meta.detail, `locale/${language}.json must declare meta.detail`)
+  const detailUrl = new URL(locale.meta.detail, root)
+  const detailMarkdown = await readFile(detailUrl, 'utf8')
+  const imageMatch = detailMarkdown.match(/!\[[^\]]*\]\(([^)]+)\)/)
+  assert.ok(imageMatch?.[1], `${locale.meta.detail} must reference a preview image`)
+  await access(new URL(imageMatch[1], detailUrl))
 }
 assert.equal(manifest.dsh.client.platform, 'web')
 
@@ -62,6 +73,7 @@ assert.ok(host && typeof host === 'object' && 'apply' in host && typeof host.app
 
 const clientSource = await readFile(new URL(clientEntry.default, root), 'utf8')
 await checkClient(clientSource, manifest.name)
+await checkComponentStyles(root)
 await access(new URL('lib/bundled-connector/pyproject.toml', root))
 await access(new URL('lib/bundled-connector/connector/cli.py', root))
 
@@ -70,4 +82,4 @@ for (const match of clientSource.matchAll(/\brequire\(["']([^"']+)["']\)/g)) {
   assert.ok(allowedClientImports.has(match[1]!), `Unexpected client runtime import: ${match[1]}`)
 }
 
-console.log('构建产物检查通过：Host、侧边栏入口与官方弹窗交互、注册与释放、CSS 热更新契约、类型声明和内部 Connector 源码。')
+console.log('构建产物检查通过：Host、侧边栏入口与官方弹窗交互、注册与释放、CSS 热更新契约、官方组件样式覆盖、类型声明和内部 Connector 源码。')

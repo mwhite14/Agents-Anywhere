@@ -1,5 +1,6 @@
 package com.agentsanywhere.app.feature.sessiondetail
 
+import com.agentsanywhere.app.api.RemoteSessionQueueState
 import com.agentsanywhere.app.api.ApiException
 import com.agentsanywhere.app.api.RemoteRpcResponse
 import com.agentsanywhere.app.api.RemoteSessionEventEnvelope
@@ -13,6 +14,11 @@ import com.agentsanywhere.app.feature.auth.AuthSessionReader
 import com.agentsanywhere.app.feature.sessions.toAgentSession
 import com.agentsanywhere.app.model.AgentDevice
 import com.agentsanywhere.app.model.AgentSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -29,6 +35,32 @@ class SessionDetailController(
     private val sessionStore: AuthSessionReader,
 ) {
 
+
+    val sessionCache = SessionStateCache()
+
+    fun cacheScope(): String = listOf(sessionStore.readServerUrl(), sessionStore.readUserId(),
+        sessionStore.readAuthSessionId().orEmpty()).joinToString("\u0000")
+
+    fun visitKey(): String = cacheScope() + "\u0000" + sessionStore.readAccessToken()
+
+    fun openVisit(sessionId: String): SessionVisit =
+        sessionCache.open(cacheScope(), sessionId, sessionStore.readAccessToken())
+
+    fun isCurrentVisit(visit: SessionVisit): Boolean = sessionCache.isCurrent(visit) &&
+        visit.scope == cacheScope() && visit.token == sessionStore.readAccessToken()
+
+    private val selectionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val selectionWrites = mutableMapOf<String, Deferred<Result<SessionRuntimeState?>>>()
+
+    fun dispose() {
+        sessionCache.clear()
+        selectionScope.cancel()
+        synchronized(selectionWrites) { selectionWrites.clear() }
+    }
+
+    private suspend fun awaitSelectionWrite(sessionId: String) {
+        synchronized(selectionWrites) { selectionWrites[sessionId] }?.await()?.getOrThrow()
+    }
 
     private val optimisticStore = SessionOptimisticMessageStore()
     private val attachmentTransfer = SessionAttachmentTransfer(sessionsApi)
@@ -140,6 +172,7 @@ class SessionDetailController(
                     sessionId = sessionId,
                     limit = INITIAL_TIMELINE_LIMIT,
                 )
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 val projection = mergeRemoteTimelineItems(
                     currentOrdering = emptyList(),
                     currentMessages = emptyList(),
@@ -154,6 +187,7 @@ class SessionDetailController(
                 )
                 SessionDetailState(
                     planning = runCatching { sessionsApi.planning(auth.serverUrl, auth.accessToken, sessionId) }.getOrNull() ?: currentState?.planning,
+                    queue = mergeQueueState(currentState?.queue, snapshot.queue),
                     meta = SessionMeta(
                         session = snapshot.session.toAgentSession(devices.associateBy { it.id }),
                         serverTime = snapshot.serverTime,
@@ -238,8 +272,9 @@ class SessionDetailController(
         snapshot: SessionDetailState,
         live: SessionDetailState,
         requestState: SessionDetailState,
+        replaceHistory: Boolean = false,
     ): SessionDetailState {
-        val next = reduceSnapshotWithLiveState(snapshot, live, requestState)
+        val next = reduceSnapshotWithLiveState(snapshot, live, requestState, replaceHistory)
         optimisticStore.replace(sessionId, next.messages.filter { it.optimistic })
         return next
     }
@@ -274,7 +309,6 @@ class SessionDetailController(
             val noticesRequest = async {
                 runCatching { sessionsApi.getSessionRuntimeNotices(auth.serverUrl, auth.accessToken, sessionId) }
             }
-
             var next = current
             metaRequest.await().fold(
                 onSuccess = { response ->
@@ -366,6 +400,10 @@ class SessionDetailController(
         sessionId: String,
         current: SessionDetailState,
     ): SessionDetailState = withContext(Dispatchers.IO) {
+        // Failure is surfaced by the selection action; live facts still need refreshing.
+        try { awaitSelectionWrite(sessionId) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { }
         val auth = authSession()
         coroutineScope {
             val runtimeRequest = async {
@@ -388,6 +426,10 @@ class SessionDetailController(
                     }
                 }
             }
+            // Planning projections are not replayed by event recovery.
+            val planningRequest = async {
+                runCatching { sessionsApi.planning(auth.serverUrl, auth.accessToken, sessionId) }
+            }
             val permissionCatalogRequest = current.catalogs.permission?.let {
                 async {
                     runCatching {
@@ -400,11 +442,21 @@ class SessionDetailController(
                 }
             }
             var next = current
+            planningRequest.await().fold(
+                onSuccess = { next = next.copy(planning = it) },
+                onFailure = { error ->
+                    if (error is kotlinx.coroutines.CancellationException ||
+                        error is ApiException && error.statusCode in listOf(403, 404)) throw error
+                    // Keep the readable cached plan on a transient failure.
+                },
+            )
             runtimeRequest.await().fold(
                 onSuccess = { response ->
                     next = next.applyRuntimeObservation(response.state.toSessionRuntimeState(response.serverTime))
                 },
                 onFailure = { error ->
+                    if (error is kotlinx.coroutines.CancellationException ||
+                        error is ApiException && error.statusCode in listOf(403, 404)) throw error
                     next = next.copy(runtime = next.runtime.copy(errorMessage = error.userMessage()))
                 },
             )
@@ -415,6 +467,8 @@ class SessionDetailController(
                     )
                 },
                 onFailure = { error ->
+                    if (error is kotlinx.coroutines.CancellationException ||
+                        error is ApiException && error.statusCode in listOf(403, 404)) throw error
                     next = next.copy(capabilities = next.capabilities.afterReadFailure(error))
                 },
             )
@@ -423,6 +477,8 @@ class SessionDetailController(
                     next = next.applyNoticeObservation(response.notices, response.serverTime, replace = true)
                 },
                 onFailure = { error ->
+                    if (error is kotlinx.coroutines.CancellationException ||
+                        error is ApiException && error.statusCode in listOf(403, 404)) throw error
                     next = next.copy(notices = next.notices.copy(errorMessage = error.userMessage()))
                 },
             )
@@ -440,6 +496,7 @@ class SessionDetailController(
                     }
                 },
                 onFailure = { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
                     next = next.copy(
                         catalogs = next.catalogs.copy(
                             modelLoading = false,
@@ -463,6 +520,7 @@ class SessionDetailController(
                     }
                 },
                 onFailure = { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
                     next = next.copy(
                         catalogs = next.catalogs.copy(
                             permissionLoading = false,
@@ -515,9 +573,11 @@ class SessionDetailController(
         clientMessageId: String,
         attachments: List<UploadFilePart> = emptyList(),
         uploadedAttachments: List<TimelineAttachment> = emptyList(),
+        delivery: MessageDelivery = MessageDelivery.Send,
     ): Result<SendMessageResult> {
         return withContext(Dispatchers.IO) {
             runCatching {
+                awaitSelectionWrite(sessionId)
                 val auth = authSession()
                 val uploaded = if (uploadedAttachments.isNotEmpty()) {
                     uploadedAttachments
@@ -526,20 +586,75 @@ class SessionDetailController(
                 } else {
                     attachmentTransfer.upload(auth.serverUrl, auth.accessToken, sessionId, attachments)
                 }
+                val refs = uploaded.map { it.toRemoteAttachmentRef() }
+                if (delivery == MessageDelivery.Steer) {
+                    val response = sessionsApi.steerSession(
+                        serverUrl = auth.serverUrl,
+                        authorizationToken = auth.accessToken,
+                        sessionId = sessionId,
+                        content = content,
+                        clientMessageId = clientMessageId,
+                        attachments = refs,
+                    )
+                    // The turn may end just before the message reaches it.
+                    if (!response.ok || response.resultOk == false) {
+                        throw SteerRejected(response.resultMessage ?: response.errorMessage)
+                    }
+                    return@runCatching SendMessageResult(attachments = uploaded)
+                }
                 val response = sessionsApi.sendSessionMessage(
                     serverUrl = auth.serverUrl,
                     authorizationToken = auth.accessToken,
                     sessionId = sessionId,
                     content = content,
                     clientMessageId = clientMessageId,
-                    attachments = uploaded.map { it.toRemoteAttachmentRef() },
+                    attachments = refs,
+                    queue = delivery.queueField,
                 )
                 if (!response.ok) {
                     throw IllegalStateException(response.failureMessage("Runtime rejected the message."))
                 }
-                SendMessageResult(attachments = uploaded)
+                SendMessageResult(
+                    attachments = uploaded,
+                    queued = response.delivery == "queued",
+                    queue = response.queue,
+                )
             }
         }
+    }
+
+    suspend fun loadQueue(sessionId: String): Result<RemoteSessionQueueState> = queueAction { auth ->
+        sessionsApi.getSessionQueue(auth.serverUrl, auth.accessToken, sessionId)
+    }
+
+    suspend fun editQueueItem(sessionId: String, messageId: String, content: String) = queueAction { auth ->
+        sessionsApi.updateSessionQueueItem(auth.serverUrl, auth.accessToken, sessionId, messageId, content)
+    }
+
+    suspend fun deleteQueueItem(sessionId: String, messageId: String) = queueAction { auth ->
+        sessionsApi.deleteSessionQueueItem(auth.serverUrl, auth.accessToken, sessionId, messageId)
+    }
+
+    suspend fun retryQueueItem(sessionId: String, messageId: String) = queueAction { auth ->
+        sessionsApi.retrySessionQueueItem(auth.serverUrl, auth.accessToken, sessionId, messageId)
+    }
+
+    suspend fun sendQueueItemNow(sessionId: String, messageId: String) = queueAction { auth ->
+        sessionsApi.sendSessionQueueItemNow(auth.serverUrl, auth.accessToken, sessionId, messageId)
+    }
+
+    suspend fun resumeQueue(sessionId: String) = queueAction { auth ->
+        sessionsApi.resumeSessionQueue(auth.serverUrl, auth.accessToken, sessionId)
+    }
+
+    suspend fun clearQueue(sessionId: String) = queueAction { auth ->
+        sessionsApi.clearSessionQueue(auth.serverUrl, auth.accessToken, sessionId)
+    }
+
+    private suspend fun queueAction(
+        action: (ApiAuth) -> RemoteSessionQueueState,
+    ): Result<RemoteSessionQueueState> = withContext(Dispatchers.IO) {
+        runCatching { action(authSession()) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 
     suspend fun uploadAttachments(
@@ -656,19 +771,26 @@ class SessionDetailController(
         sessionId: String,
         selections: Map<String, String?>,
     ): Result<SessionRuntimeState?> {
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val auth = authSession()
-                val response = sessionsApi.patchSessionRuntimeSelections(
-                    auth.serverUrl,
-                    auth.accessToken,
-                    sessionId,
-                    selections,
-                )
-                if (!response.ok) throw IllegalStateException("Runtime rejected the selection update.")
-                response.state?.toSessionRuntimeState(response.serverTime)
+        val auth = authSession()
+        val write = synchronized(selectionWrites) {
+            val previous = selectionWrites[sessionId]
+            selectionScope.async {
+                previous?.await()
+                runCatching {
+                    val response = sessionsApi.patchSessionRuntimeSelections(
+                        auth.serverUrl, auth.accessToken, sessionId, selections,
+                    )
+                    if (!response.ok) throw IllegalStateException("Runtime rejected the selection update.")
+                    response.state?.toSessionRuntimeState(response.serverTime)
+                }
+            }.also { selectionWrites[sessionId] = it }
+        }
+        write.invokeOnCompletion {
+            synchronized(selectionWrites) {
+                if (selectionWrites[sessionId] === write) selectionWrites.remove(sessionId)
             }
         }
+        return write.await()
     }
 
     suspend fun loadCommands(sessionId: String): Result<List<RuntimeCommand>> {
@@ -690,6 +812,7 @@ class SessionDetailController(
     ): RuntimeCommandOutcome {
         return withContext(Dispatchers.IO) {
             runCatching {
+                awaitSelectionWrite(sessionId)
                 val auth = authSession()
                 val response = sessionsApi.executeSessionRuntimeCommand(
                     auth.serverUrl,
@@ -747,7 +870,9 @@ class SessionDetailController(
         sessionId: String,
         current: SessionDetailState,
         older: SessionTimelineState,
+        expectedHistoryGeneration: Long,
     ): SessionDetailState {
+        if (current.timeline.historyGeneration != expectedHistoryGeneration) return current
         val orderingItems = mergeTimelineOrderingItems(
             current.timeline.orderingItems,
             older.orderingItems,
@@ -853,6 +978,24 @@ class SessionDetailController(
         )
     }
 
+    /**
+     * Deletes a send that failed on this device. Messages the Server has accepted
+     * stay; if the Server did receive this one after all, its echo still appears.
+     */
+    fun discardFailedMessage(
+        sessionId: String,
+        state: SessionDetailState,
+        messageId: String,
+    ): SessionDetailState {
+        if (state.messages.none { it.id == messageId && it.isFailedLocalSend }) return state
+        optimisticStore.discard(sessionId, messageId)
+        return state.copy(
+            timeline = state.timeline.copy(
+                messages = state.messages.filterNot { it.id == messageId && it.isFailedLocalSend },
+            ),
+        )
+    }
+
     fun hasServerEcho(state: SessionDetailState, clientMessageId: String): Boolean {
         return state.messages.any { message ->
             !message.optimistic && message.matchesClientMessage(clientMessageId)
@@ -891,7 +1034,8 @@ class SessionDetailController(
     ): List<TimelineMessage> {
         val merged = mergeOptimisticTimelineMessages(
             realMessages = realMessages,
-            currentMessages = currentMessages,
+            // A read that began before a failed send was deleted still lists it.
+            currentMessages = currentMessages.filterNot { it.optimistic && optimisticStore.isDiscarded(sessionId, it.id) },
             storedMessages = optimisticStore.read(sessionId),
             orderingItems = orderingItems,
         )
@@ -913,5 +1057,11 @@ internal class RuntimeNoticeResponseException(
 
 data class SendMessageResult(
     val attachments: List<TimelineAttachment>,
+    /** The Server kept the message in the session queue instead of sending it. */
+    val queued: Boolean = false,
+    val queue: RemoteSessionQueueState? = null,
 )
+
+/** The running turn declined the message, usually because it had just ended. */
+class SteerRejected(message: String?) : IllegalStateException(message)
 

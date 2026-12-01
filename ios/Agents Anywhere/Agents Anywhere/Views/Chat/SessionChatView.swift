@@ -78,23 +78,32 @@ struct SessionChatView: View, Equatable {
                             && !session.runtime.allows("session.close") {
                             nativeHistoryControls
                         }
+                        if session.runtime.state?.metadata["nativeHistory"] != .bool(true)
+                            && (canContinueNativeHistory || model.hasNativeRecovery) {
+                            agentRecoveryControls
+                        }
                         if let target = model.planReviewTarget {
                             SessionPlanReviewPanel(chat: model, target: target.state)
                                 .id("\(target.state.epoch):\(target.id):\(target.state.review?.planId ?? ""):\(target.state.review?.planRevision ?? 0):\(target.state.review?.contentHash ?? "")")
                         }
                         SessionGoalPanel(chat:model)
+                        SessionMessageQueuePanel(chat: model)
                         ChatComposerDock(draft: session.composer, settings: model.settings,
                             maximumEditorHeight: min(160, max(72, geometry.size.height * 0.30)), controls: controls,
-                            canSend: session.canSend || ((model.goalMode || session.composer.text.hasPrefix("/goal")) && session.runtime.allows("session.goal")) || (V2PlanningCommand.parse(session.composer.text) != nil && session.runtime.allows("session.planning")), canAttach: model.canAttach,
+                            canSend: session.canSend || session.queueMode || ((model.goalMode || session.composer.text.hasPrefix("/goal")) && session.runtime.allows("session.goal")) || (V2PlanningCommand.parse(session.composer.text) != nil && session.runtime.allows("session.planning")), canAttach: model.canAttach,
                             canSelectModel: session.runtime.allows("catalog.model"),
                             canSelectPermission: session.runtime.allows("catalog.permission"),
                             isStreaming: model.isRunning, canStop: session.runtime.allows("session.interrupt"),
-                            isBusy: model.isWorking || !model.isOpeningReady, placeholder: requiresTakeover ? String(localized: "请先接管") : String(localized: "询问 Agents"),
+                            isBusy: model.isWorking || !model.isOpeningReady, placeholder: requiresTakeover ? String(localized: "请先接管")
+                                : session.queueMode && model.isRunning ? String(localized: "Agent 运行中，点发送排队，任务结束后自动发送")
+                                : String(localized: "询问 Agents"),
                             isLoadingSettings: model.isLoadingSettings,
                             settingsError: model.settingsError, sessionChat: model,
                             onSend: model.send, onStop: model.interrupt, onLoadSettings: model.loadSettings,
                             onApplySettings: model.applySettings, applyError: { model.settingsError },
-                            onDraftChange: { model.repository.draftDidChange(sessionID: model.session.id) })
+                            onDraftChange: { model.repository.draftDidChange(sessionID: model.session.id) },
+                            queueMode: session.queueMode, alternativeDeliveries: model.alternativeDeliveries,
+                            onSendWith: { await model.send($0, delivery: $1) })
                             .traceChatLayout("composer-dock")
                             .frame(height: model.planReviewTarget == nil ? nil : 0)
                             .clipped()
@@ -234,6 +243,20 @@ struct SessionChatView: View, Equatable {
                         else { confirmingNativeContinue = true }
                     }.disabled(model.nativeHistoryBusy || (!canContinueNativeHistory && !model.hasNativeRecovery))
                 }
+            }.buttonStyle(.bordered)
+        }.padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var agentRecoveryControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "执行者已断开")).font(.subheadline.weight(.medium))
+            Text(model.nativeHistoryError ?? String(localized: "重新连接后可以继续这个会话，未确认的消息不会自动重发。"))
+                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            HStack {
+                if model.nativeHistoryBusy { ProgressView() }
+                Button(model.hasNativeRecovery ? String(localized: "查询恢复状态") : String(localized: "恢复会话")) {
+                    Task { await model.continueNativeTask() }
+                }.disabled(model.nativeHistoryBusy)
             }.buttonStyle(.bordered)
         }.padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }

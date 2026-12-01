@@ -25,7 +25,7 @@ from ...domain.sessions import SessionBinding
 from ...runtime import AcpRuntime
 from .history import discover_history_files, read_history, timeline
 
-PROJECTION_REVISION = 2
+PROJECTION_REVISION = 3
 
 
 class NativePiRuntime(AcpRuntime):
@@ -639,7 +639,7 @@ class NativePiRuntime(AcpRuntime):
         try:
             state = await self.app.recover(session_id)
             client = self.app.sessions[session_id]["client"]
-            file = client.native_files.get(self._source(session_id)["sessionId"])
+            file = client.dialect.native_files.get(self._source(session_id)["sessionId"])
             if (
                 not file
                 or Path(file).resolve()

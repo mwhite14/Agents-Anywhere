@@ -20,6 +20,8 @@ import type {
   FsReadTextResult,
   FsWriteResult,
   MessageSendOptions,
+  SessionQueueState,
+  Notice,
   PairingClaimResponse,
   PairingPollResponse,
   PairingStartResponse,
@@ -62,6 +64,10 @@ import type {
   WsTicketResponse,
 } from "@/features/dashboard/types";
 
+function queuePath(sessionId: string): string {
+  return `/sessions/${encodeURIComponent(sessionId)}/runtime/queue`;
+}
+
 export type SessionStateQuery = {
   afterSeq?: number;
   beforeOrderSeq?: number;
@@ -71,6 +77,19 @@ export type SessionStateQuery = {
 
 export type SessionSnapshotRequestOptions = {
   reason?: string;
+};
+
+/** User-chosen device settings; see docs/api/device-settings.md. */
+export type ConnectorDeviceSettings = {
+  confirmQuitOnShutdown: boolean;
+};
+
+export type ConnectorDeviceSettingsResponse = {
+  connectorId: string;
+  settings: ConnectorDeviceSettings;
+  /** Only set by a write: whether the online device confirmed the change. */
+  delivered: boolean | null;
+  serverTime: string;
 };
 
 export class DashboardApi {
@@ -212,6 +231,25 @@ export class DashboardApi {
 
   listSessionInventory(token: string): Promise<Pick<SessionListResponse, "sessions" | "serverTime">> {
     return this.client.get("/sessions/list", { token });
+  }
+
+  getConnectorDeviceSettings(token: string, connectorId: string): Promise<ConnectorDeviceSettingsResponse> {
+    return this.client.get<ConnectorDeviceSettingsResponse>(
+      `/connectors/${encodeURIComponent(connectorId)}/device-settings`,
+      { token },
+    );
+  }
+
+  updateConnectorDeviceSettings(
+    token: string,
+    connectorId: string,
+    body: Partial<ConnectorDeviceSettings>,
+  ): Promise<ConnectorDeviceSettingsResponse> {
+    return this.client.patch<ConnectorDeviceSettingsResponse>(
+      `/connectors/${encodeURIComponent(connectorId)}/device-settings`,
+      body,
+      { token },
+    );
   }
 
   archiveConnectorSessions(
@@ -734,9 +772,29 @@ export class DashboardApi {
     content: string,
     options: MessageSendOptions = {},
   ): Promise<RpcResponse<unknown>> {
-    const { attachments, clientMessageId } = options;
+    const { attachments, clientMessageId, queue } = options;
     return this.client.post<RpcResponse<unknown>>(
       `/sessions/${encodeURIComponent(sessionId)}/runtime/messages`,
+      {
+        content,
+        ...(attachments && attachments.length > 0 ? { attachments } : {}),
+        ...(clientMessageId ? { clientMessageId } : {}),
+        ...(queue ? { queue } : {}),
+      },
+      { token },
+    );
+  }
+
+  /** Inject a message into the running turn (``session.steer``). */
+  steerSession(
+    token: string,
+    sessionId: string,
+    content: string,
+    options: Omit<MessageSendOptions, "queue"> = {},
+  ): Promise<RpcResponse<unknown>> {
+    const { attachments, clientMessageId } = options;
+    return this.client.post<RpcResponse<unknown>>(
+      `/sessions/${encodeURIComponent(sessionId)}/runtime/steer`,
       {
         content,
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
@@ -744,6 +802,38 @@ export class DashboardApi {
       },
       { token },
     );
+  }
+
+  getSessionQueue(token: string, sessionId: string): Promise<SessionQueueState> {
+    return this.client.get<SessionQueueState>(`${queuePath(sessionId)}`, { token });
+  }
+
+  updateSessionQueueItem(token: string, sessionId: string, messageId: string, content: string): Promise<SessionQueueState> {
+    return this.client.patch<SessionQueueState>(`${queuePath(sessionId)}/${encodeURIComponent(messageId)}`, { content }, { token });
+  }
+
+  deleteSessionQueueItem(token: string, sessionId: string, messageId: string): Promise<SessionQueueState> {
+    return this.client.delete<SessionQueueState>(`${queuePath(sessionId)}/${encodeURIComponent(messageId)}`, { token });
+  }
+
+  retrySessionQueueItem(token: string, sessionId: string, messageId: string): Promise<SessionQueueState> {
+    return this.client.post<SessionQueueState>(`${queuePath(sessionId)}/${encodeURIComponent(messageId)}/retry`, {}, { token });
+  }
+
+  sendSessionQueueItemNow(token: string, sessionId: string, messageId: string): Promise<SessionQueueState> {
+    return this.client.post<SessionQueueState>(`${queuePath(sessionId)}/${encodeURIComponent(messageId)}/send-now`, {}, { token });
+  }
+
+  resumeSessionQueue(token: string, sessionId: string): Promise<SessionQueueState> {
+    return this.client.post<SessionQueueState>(`${queuePath(sessionId)}/resume`, {}, { token });
+  }
+
+  clearSessionQueue(token: string, sessionId: string): Promise<SessionQueueState> {
+    return this.client.delete<SessionQueueState>(queuePath(sessionId), { token });
+  }
+
+  getSessionRuntimeNotices(token: string, sessionId: string): Promise<{ notices: Notice[]; serverTime: string }> {
+    return this.client.get(`/sessions/${encodeURIComponent(sessionId)}/runtime/notices`, { token });
   }
 
   getSessionRuntimeState(
