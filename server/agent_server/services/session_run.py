@@ -723,16 +723,13 @@ class SessionRunService:
             params["attachments"] = attachment_payloads
             params["timelineAttachments"] = [_timeline_attachment_payload(item) for item in attachment_payloads]
 
-        # A queued message is not a new run: leave the active run belonging to
-        # the current turn untouched.
-        if not queued_while_running:
-            await self._store.start_active_run(
-                session_id=session_id,
-                runtime=session.runtime,
-                runtime_id=_session_runtime_id(session),
-                external_session_id=session.externalSessionId,
-                params=params,
-            )
+        await self._store.start_active_run(
+            session_id=session_id,
+            runtime=session.runtime,
+            runtime_id=_session_runtime_id(session),
+            external_session_id=session.externalSessionId,
+            params=params,
+        )
         try:
             result = await self._manager.request(
                 session.connectorId,
@@ -740,16 +737,13 @@ class SessionRunService:
                 params,
             )
         except ConnectorOfflineError as exc:
-            if not queued_while_running:
-                await self._store.clear_active_run(session_id)
+            await self._store.clear_active_run(session_id)
             raise SessionRunConflictError(str(exc)) from exc
         except ConnectorRpcError as exc:
-            if not queued_while_running:
-                await self._store.clear_active_run(session_id)
+            await self._store.clear_active_run(session_id)
             raise SessionRunUpstreamError(exc.message or exc.code) from exc
         if isinstance(result, dict) and result.get("ok") is False:
-            if not queued_while_running:
-                await self._store.clear_active_run(session_id)
+            await self._store.clear_active_run(session_id)
             await self._persist_operation_source_state(session, result)
             code = result.get("code")
             message = result.get("message")
